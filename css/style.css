@@ -1,0 +1,30 @@
+:root {
+  --navy: #101D30;
+  --gold: #D6AD55;
+  --white: #FFFFFF;
+  --background: #F4F6F9;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Tahoma, sans-serif;
+  direction: rtl;
+  background: var(--background);
+  color: var(--navy);
+}
+
+#app {
+  min-height: 100vh;
+  padding: 20px;
+}
+
+h1 {
+  color: var(--gold);
+  background: var(--navy);
+  padding: 20px;
+  border-radius: 12px;
+}
