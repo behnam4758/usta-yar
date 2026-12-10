@@ -1,0 +1,180 @@
+name: Build OstaYar Signed Release
+
+on:
+  push:
+    branches:
+      - ostayar-test
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify and extract final source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f ostayar-release-source-final.zip
+          mkdir -p source android-build
+          unzip -o ostayar-release-source-final.zip -d source
+          test -f source/index.html
+          test -f source/js/modules/reports.js
+          test -f source/android-native/MainActivity.java
+          test -f source/android-icons/mipmap-mdpi/ic_launcher.png
+          test -f source/android-icons/mipmap-xxxhdpi/ic_launcher.png
+          test -f source/icons/icon-512.png
+          # Android PrintJob has no refresh() method; remove the invalid call before compilation.
+          sed -i '/activePrintJob\.refresh();/d' source/android-native/NativePrintPlugin.java
+          ! grep -q 'activePrintJob.refresh()' source/android-native/NativePrintPlugin.java
+          cp -R source/. android-build/
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Prepare signing key and detect alias
+        env:
+          OSTAYAR_KEYSTORE_BASE64: ${{ secrets.OSTAYAR_KEYSTORE_BASE64 }}
+          OSTAYAR_KEYSTORE_PASSWORD: ${{ secrets.OSTAYAR_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$OSTAYAR_KEYSTORE_BASE64"
+          test -n "$OSTAYAR_KEYSTORE_PASSWORD"
+          mkdir -p "$RUNNER_TEMP/ostayar-signing"
+          printf '%s' "$OSTAYAR_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ostayar-signing/ostayar-release-key.jks"
+          test -s "$RUNNER_TEMP/ostayar-signing/ostayar-release-key.jks"
+          KEY_ALIAS="$(keytool -list -v -keystore "$RUNNER_TEMP/ostayar-signing/ostayar-release-key.jks" -storepass "$OSTAYAR_KEYSTORE_PASSWORD" 2>/dev/null | awk '/Alias name:/{a=$3} /Entry type: PrivateKeyEntry/{print a; exit}')"
+          test -n "$KEY_ALIAS"
+          echo "OSTAYAR_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "Release key detected and alias verified."
+
+      - name: Build web app and prepare Capacitor with selected icons
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android-build
+          npm install
+          npm install --save-dev vite
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "ir.ostayar.release2026",
+            "appName": "اوستا یار",
+            "webDir": "dist",
+            "bundledWebRuntime": false
+          }
+          EOF
+          npx vite build --base ./
+          npx cap add android
+          cp -R android-icons/. android/app/src/main/res/
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          JAVA_DIR="android/app/src/main/java/ir/ostayar/release2026"
+          mkdir -p "$JAVA_DIR"
+          cp android-native/MainActivity.java "$JAVA_DIR/"
+          cp android-native/NativePrintPlugin.java "$JAVA_DIR/"
+          cp android-native/NativeFilesPlugin.java "$JAVA_DIR/"
+          npx cap sync android
+
+      - name: Verify identity, features, icons and configure signing
+        env:
+          OSTAYAR_KEYSTORE_FILE: ${{ runner.temp }}/ostayar-signing/ostayar-release-key.jks
+          OSTAYAR_KEYSTORE_PASSWORD: ${{ secrets.OSTAYAR_KEYSTORE_PASSWORD }}
+          OSTAYAR_KEY_ALIAS: ${{ env.OSTAYAR_KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android-build
+          grep -q '"appId": "ir.ostayar.release2026"' capacitor.config.json
+          grep -q 'package ir.ostayar.release2026;' android/app/src/main/java/ir/ostayar/release2026/MainActivity.java
+          grep -q 'package ir.ostayar.release2026;' android/app/src/main/java/ir/ostayar/release2026/NativePrintPlugin.java
+          grep -q 'package ir.ostayar.release2026;' android/app/src/main/java/ir/ostayar/release2026/NativeFilesPlugin.java
+          grep -q 'registerPlugin(NativePrintPlugin.class)' android/app/src/main/java/ir/ostayar/release2026/MainActivity.java
+          grep -q 'registerPlugin(NativeFilesPlugin.class)' android/app/src/main/java/ir/ostayar/release2026/MainActivity.java
+          grep -q 'شروع مجدد برنامه از صفر' js/modules/reports.js
+          ! grep -q 'نسخه آزمایشی' js/app.js
+          ! grep -q 'نسخه آزمایشی' manifest.webmanifest
+          test -s android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          if "signingConfigs {" in s:
+              raise SystemExit("Signing config already exists; refusing to duplicate it.")
+          android_match = re.search(r'\bandroid\s*\{', s)
+          if not android_match:
+              raise SystemExit("Could not find android { in app/build.gradle")
+          signing = '''
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("OSTAYAR_KEYSTORE_FILE"))
+                      storePassword System.getenv("OSTAYAR_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("OSTAYAR_KEY_ALIAS")
+                      keyPassword System.getenv("OSTAYAR_KEYSTORE_PASSWORD")
+                  }
+              }
+          '''
+          s = s[:android_match.end()] + signing + s[android_match.end():]
+          default_match = re.search(r'defaultConfig\s*\{', s)
+          if not default_match:
+              raise SystemExit("Could not find defaultConfig { in app/build.gradle")
+          default_end = s.find("}", default_match.end())
+          block = s[default_match.end():default_end]
+          block, n = re.subn(r'versionCode\s+\d+', 'versionCode 2', block, count=1)
+          if n == 0:
+              raise SystemExit("Could not update versionCode")
+          s = s[:default_match.end()] + block + s[default_end:]
+          build_types = re.search(r'\bbuildTypes\s*\{', s)
+          if not build_types:
+              raise SystemExit("Could not find buildTypes { in app/build.gradle")
+          release = re.search(r'\brelease\s*\{', s[build_types.end():])
+          if not release:
+              raise SystemExit("Could not find release { inside buildTypes")
+          insert_at = build_types.end() + release.end()
+          s = s[:insert_at] + '\n            signingConfig signingConfigs.release\n' + s[insert_at:]
+          p.write_text(s)
+          PY
+          grep -q 'signingConfig signingConfigs.release' android/app/build.gradle
+          grep -q 'versionCode 2' android/app/build.gradle
+
+      - name: Build signed Release APK and AAB
+        env:
+          OSTAYAR_KEYSTORE_FILE: ${{ runner.temp }}/ostayar-signing/ostayar-release-key.jks
+          OSTAYAR_KEYSTORE_PASSWORD: ${{ secrets.OSTAYAR_KEYSTORE_PASSWORD }}
+          OSTAYAR_KEY_ALIAS: ${{ env.OSTAYAR_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          cd android-build/android
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
+
+      - name: Upload signed release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: ostayar-signed-release2026
+          path: |
+            android-build/android/app/build/outputs/apk/release/app-release.apk
+            android-build/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
