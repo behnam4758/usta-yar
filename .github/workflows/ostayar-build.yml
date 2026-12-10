@@ -1,4 +1,4 @@
-name: Build OstaYar APK - JS Bundle Fix
+name: Build OstaYar APK - Test 4 Backup PDF Fix
 
 on:
   workflow_dispatch:
@@ -37,10 +37,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f usta-yar-test-build-fixed.zip
+          test -f ostayar-test4-source-backup-pdf-fix.zip
           mkdir -p source android-build/public
-          unzip -o usta-yar-test-build-fixed.zip -d source
-
+          unzip -o ostayar-test4-source-backup-pdf-fix.zip -d source
+          test -f source/index.html
+          test -f source/js/modules/reports.js
+          test -f source/android-native/MainActivity.java
+          test -f source/android-native/NativePrintPlugin.java
+          test -f source/android-native/NativeFilesPlugin.java
           cp source/index.html android-build/
           cp -R source/css source/js android-build/
           cp source/manifest.webmanifest source/sw.js android-build/public/
@@ -49,20 +53,19 @@ jobs:
           cd android-build
           cat > package.json <<'EOF'
           {
-            "name": "ostayar-android-test",
+            "name": "ostayar-android-test4",
             "version": "1.0.0",
             "private": true,
             "type": "module"
           }
           EOF
-
-          npm install @capacitor/core@8.6.3 @capacitor/android@8.6.3 @capacitor/filesystem@8 @capacitor/share@8
+          npm install @capacitor/core@8.6.3 @capacitor/android@8.6.3
           npm install --save-dev @capacitor/cli@8.6.3 vite@6
 
           cat > capacitor.config.json <<'EOF'
           {
-            "appId": "ir.ostayar.test3",
-            "appName": "اوستایار آزمایشی ۳",
+            "appId": "ir.ostayar.test4",
+            "appName": "اوستایار آزمایشی ۴",
             "webDir": "dist",
             "bundledWebRuntime": false
           }
@@ -70,13 +73,18 @@ jobs:
 
           npx vite build --base ./
           npx cap add android
-
-          JAVA_DIR="android/app/src/main/java/ir/ostayar/test2"
+          JAVA_DIR="android/app/src/main/java/ir/ostayar/test4"
           mkdir -p "$JAVA_DIR"
-          sed 's/package ir\.ostayar\.app;/package ir.ostayar.test2;/' "$GITHUB_WORKSPACE/source/android-native/MainActivity.java" > "$JAVA_DIR/MainActivity.java"
-          sed 's/package ir\.ostayar\.app;/package ir.ostayar.test2;/' "$GITHUB_WORKSPACE/source/android-native/NativePrintPlugin.java" > "$JAVA_DIR/NativePrintPlugin.java"
-
+          cp "$GITHUB_WORKSPACE/source/android-native/MainActivity.java" "$JAVA_DIR/MainActivity.java"
+          cp "$GITHUB_WORKSPACE/source/android-native/NativePrintPlugin.java" "$JAVA_DIR/NativePrintPlugin.java"
+          cp "$GITHUB_WORKSPACE/source/android-native/NativeFilesPlugin.java" "$JAVA_DIR/NativeFilesPlugin.java"
           npx cap sync android
+
+      - name: Verify package identity and native plugins
+        run: |
+          grep -q 'ir.ostayar.test4' android-build/capacitor.config.json
+          grep -q 'package ir.ostayar.test4;' android-build/android/app/src/main/java/ir/ostayar/test4/MainActivity.java
+          grep -q 'registerPlugin(NativeFilesPlugin.class)' android-build/android/app/src/main/java/ir/ostayar/test4/MainActivity.java
 
       - name: Build debug APK
         run: |
@@ -87,6 +95,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ostayar-apk-js-bundle-fixed
+          name: ostayar-test4-apk
           path: android-build/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
