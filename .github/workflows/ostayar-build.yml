@@ -1,4 +1,5 @@
-name: Build OstaYar APK - Test 4 Backup PDF Fix
+
+name: Build OstaYar APK - Test 5 Backup Save As and PDF Fix
 
 on:
   workflow_dispatch:
@@ -37,9 +38,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f ostayar-test4-source-backup-pdf-fix.zip
+          test -f ostayar-test5-source-backup-pdf-fix-v2.zip
           mkdir -p source android-build/public
-          unzip -o ostayar-test4-source-backup-pdf-fix.zip -d source
+          unzip -o ostayar-test5-source-backup-pdf-fix-v2.zip -d source
           test -f source/index.html
           test -f source/js/modules/reports.js
           test -f source/android-native/MainActivity.java
@@ -53,7 +54,7 @@ jobs:
           cd android-build
           cat > package.json <<'EOF'
           {
-            "name": "ostayar-android-test4",
+            "name": "ostayar-android-test5",
             "version": "1.0.0",
             "private": true,
             "type": "module"
@@ -64,8 +65,8 @@ jobs:
 
           cat > capacitor.config.json <<'EOF'
           {
-            "appId": "ir.ostayar.test4",
-            "appName": "اوستایار آزمایشی ۴",
+            "appId": "ir.ostayar.test5",
+            "appName": "اوستایار آزمایشی ۵",
             "webDir": "dist",
             "bundledWebRuntime": false
           }
@@ -73,7 +74,7 @@ jobs:
 
           npx vite build --base ./
           npx cap add android
-          JAVA_DIR="android/app/src/main/java/ir/ostayar/test4"
+          JAVA_DIR="android/app/src/main/java/ir/ostayar/test5"
           mkdir -p "$JAVA_DIR"
           cp "$GITHUB_WORKSPACE/source/android-native/MainActivity.java" "$JAVA_DIR/MainActivity.java"
           cp "$GITHUB_WORKSPACE/source/android-native/NativePrintPlugin.java" "$JAVA_DIR/NativePrintPlugin.java"
@@ -82,9 +83,13 @@ jobs:
 
       - name: Verify package identity and native plugins
         run: |
-          grep -q 'ir.ostayar.test4' android-build/capacitor.config.json
-          grep -q 'package ir.ostayar.test4;' android-build/android/app/src/main/java/ir/ostayar/test4/MainActivity.java
-          grep -q 'registerPlugin(NativeFilesPlugin.class)' android-build/android/app/src/main/java/ir/ostayar/test4/MainActivity.java
+          set -euo pipefail
+          grep -q 'ir.ostayar.test5' android-build/capacitor.config.json
+          grep -q 'package ir.ostayar.test5;' android-build/android/app/src/main/java/ir/ostayar/test5/MainActivity.java
+          grep -q 'registerPlugin(NativePrintPlugin.class)' android-build/android/app/src/main/java/ir/ostayar/test5/MainActivity.java
+          grep -q 'registerPlugin(NativeFilesPlugin.class)' android-build/android/app/src/main/java/ir/ostayar/test5/MainActivity.java
+          grep -q 'package ir.ostayar.test5;' android-build/android/app/src/main/java/ir/ostayar/test5/NativePrintPlugin.java
+          grep -q 'package ir.ostayar.test5;' android-build/android/app/src/main/java/ir/ostayar/test5/NativeFilesPlugin.java
 
       - name: Build debug APK
         run: |
@@ -95,6 +100,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ostayar-test4-apk
+          name: ostayar-test5-apk
           path: android-build/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
