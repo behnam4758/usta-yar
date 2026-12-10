@@ -62,7 +62,7 @@ jobs:
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "ir.ostayar.test2",
-            "appName": "اوستایار آزمایشی ۲",
+            "appName": "اوستایار آزمایشی ۳",
             "webDir": "dist",
             "bundledWebRuntime": false
           }
