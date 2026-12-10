@@ -1,3 +1,4 @@
+
 name: Build OstaYar Release APK
 
 on:
@@ -23,6 +24,9 @@ jobs:
           test -f ostayar-release-source.zip
           mkdir -p source android-build
           unzip -o ostayar-release-source.zip -d source
+          # Android PrintJob has no refresh() method; remove the invalid call before compilation.
+          sed -i '/activePrintJob\.refresh();/d' source/android-native/NativePrintPlugin.java
+          ! grep -q 'activePrintJob.refresh()' source/android-native/NativePrintPlugin.java
           test -f source/index.html
           test -f source/js/modules/reports.js
           test -f source/android-native/MainActivity.java
