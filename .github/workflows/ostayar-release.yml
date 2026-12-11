@@ -248,7 +248,7 @@ jobs:
       - name: Upload signed release files
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ vars.OSTAYAR_LICENSE_API_URL != '' && 'ostayar-customer-automatic-payment' || 'ostayar-customer-needs-cloudflare-setup' }}
+          name: ostayar-customer-automatic-payment
           path: |
             android-build/android/app/build/outputs/apk/release/app-release.apk
             android-build/android/app/build/outputs/bundle/release/app-release.aab
