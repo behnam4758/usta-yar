@@ -119,6 +119,45 @@ async function recordPurchaseToken(env, deviceId, productId, purchaseToken) {
   ).bind(purchaseToken, deviceId, productId, new Date().toISOString()).run();
 }
 
+async function handleHealth(env) {
+  const configured = !!(
+    env.DB &&
+    env.BAZAAR_CLIENT_ID &&
+    env.BAZAAR_CLIENT_SECRET &&
+    env.BAZAAR_REFRESH_TOKEN &&
+    env.BAZAAR_PACKAGE_NAME &&
+    env.BAZAAR_PRODUCT_ID &&
+    env.LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64
+  );
+  if (!configured) {
+    return json({ ok: false, configured: false, error: "سامانه فعال‌سازی کامل پیکربندی نشده است." }, 503);
+  }
+
+  try {
+    await env.DB.prepare("SELECT 1 AS ok").first();
+    await getBazaarAccessToken(env);
+    await crypto.subtle.importKey(
+      "pkcs8",
+      decodeBase64(env.LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64),
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign"],
+    );
+    return json({
+      ok: true,
+      configured: true,
+      database: true,
+      bazaarAuth: true,
+      licenseSigningKey: true,
+      service: "ostayar-license",
+      version: 1,
+    });
+  } catch (error) {
+    console.error("License service health check failed:", error);
+    return json({ ok: false, configured: true, error: "بررسی اتصال بازار، دیتابیس یا کلید امضای مجوز ناموفق بود." }, 503);
+  }
+}
+
 async function handleLicenseStatus(request, env) {
   const body = await request.json().catch(() => null);
   if (!body || !validDeviceId(body.deviceId)) return json({ ok: false, error: "شناسه دستگاه معتبر نیست." }, 400);
@@ -209,7 +248,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (request.method === "GET" && url.pathname === "/health") {
-        return json({ ok: true, service: "ostayar-license", version: 1 });
+        return await handleHealth(env);
       }
       if (request.method === "POST" && url.pathname === "/api/license/status") {
         return await handleLicenseStatus(request, env);
