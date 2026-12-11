@@ -1,0 +1,65 @@
+name: Deploy OstaYar License API
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-license-api:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      OSTAYAR_D1_DATABASE_ID: ${{ vars.OSTAYAR_D1_DATABASE_ID }}
+      BAZAAR_CLIENT_ID: ${{ secrets.BAZAAR_CLIENT_ID }}
+      BAZAAR_CLIENT_SECRET: ${{ secrets.BAZAAR_CLIENT_SECRET }}
+      BAZAAR_REFRESH_TOKEN: ${{ secrets.BAZAAR_REFRESH_TOKEN }}
+      LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64: ${{ secrets.LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64 }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$OSTAYAR_D1_DATABASE_ID"
+          test -n "$BAZAAR_CLIENT_ID"
+          test -n "$BAZAAR_CLIENT_SECRET"
+          test -n "$BAZAAR_REFRESH_TOKEN"
+          test -n "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          database_id = os.environ["OSTAYAR_D1_DATABASE_ID"].strip()
+          if not re.fullmatch(r"[a-fA-F0-9-]{20,64}", database_id):
+              raise SystemExit("OSTAYAR_D1_DATABASE_ID does not look like a Cloudflare D1 database ID.")
+          config = Path("license-worker/wrangler.toml")
+          text = config.read_text()
+          placeholder = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+          if placeholder not in text and f'database_id = "{database_id}"' not in text:
+              raise SystemExit("Unexpected database_id in wrangler.toml; refusing to overwrite it.")
+          config.write_text(text.replace(placeholder, database_id))
+          PY
+
+      - name: Install Wrangler
+        run: npm install --global wrangler
+
+      - name: Apply D1 migrations
+        run: wrangler d1 migrations apply ostayar-licenses --remote --config license-worker/wrangler.toml
+
+      - name: Configure private Worker secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$BAZAAR_CLIENT_ID" | wrangler secret put BAZAAR_CLIENT_ID --config license-worker/wrangler.toml
+          printf '%s' "$BAZAAR_CLIENT_SECRET" | wrangler secret put BAZAAR_CLIENT_SECRET --config license-worker/wrangler.toml
+          printf '%s' "$BAZAAR_REFRESH_TOKEN" | wrangler secret put BAZAAR_REFRESH_TOKEN --config license-worker/wrangler.toml
+          printf '%s' "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64" | wrangler secret put LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64 --config license-worker/wrangler.toml
+
+      - name: Deploy license API
+        run: wrangler deploy --config license-worker/wrangler.toml
