@@ -5,7 +5,7 @@ const PENDING_PURCHASE_KEY = "ostayar_pending_bazaar_purchase_v1";
 const PRODUCT = "ostayar-pro";
 const PRODUCT_ID = import.meta.env.VITE_OSTAYAR_BAZAAR_SKU || "ostayar_pro_device_lifetime_390";
 const LICENSE_API = (import.meta.env.VITE_OSTAYAR_LICENSE_API || "").replace(/\/+$/, "");
-const PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEf0pnU30wvmJQt7+lAEgxnBVaGTn7ktBlpTS0yE6uTpy9RrEm49wW89+EkhAsdJZLHdy1K8R0Ca60P2kkUV9K1A==";
+const PUBLIC_KEY = import.meta.env.VITE_OSTAYAR_LICENSE_PUBLIC_KEY || "";
 const LEGACY_PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEoYm5OInNoodbpvRwKm0sjuTIW3Z6Yuf/4UIojiiKf2PQvQaIG23ff8ZFzDNvlIbVNmPcBhaykSKcz0XWAGysOw==";
 
 export const IS_CREATOR_BUILD = import.meta.env.VITE_OSTAYAR_EDITION === "creator";
