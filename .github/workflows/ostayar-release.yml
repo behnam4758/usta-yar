@@ -3,12 +3,17 @@ name: Build OstaYar Signed Release
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - ostayar-test
-      - lock-review
-      - customer-final
-      - auto-payment
+    inputs:
+      license_api_url:
+        description: "Worker URL. Leave empty when called by the one-click setup workflow."
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      license_api_url:
+        description: "Deployed OstaYar license API URL"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -89,11 +94,20 @@ jobs:
 
       - name: Build web app and prepare Capacitor with selected icons
         env:
-          VITE_OSTAYAR_LICENSE_API: ${{ vars.OSTAYAR_LICENSE_API_URL }}
-          VITE_OSTAYAR_BAZAAR_SKU: ${{ vars.OSTAYAR_BAZAAR_PRODUCT_ID }}
+          VITE_OSTAYAR_LICENSE_API: ${{ inputs.license_api_url || vars.OSTAYAR_LICENSE_API_URL }}
+          VITE_OSTAYAR_BAZAAR_SKU: ${{ vars.OSTAYAR_BAZAAR_PRODUCT_ID || 'ostayar_pro_device_lifetime_390' }}
+          LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64: ${{ secrets.LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64 }}
         shell: bash
         run: |
           set -euo pipefail
+          test -n "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64" || { echo "Missing Actions secret: LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64"; exit 1; }
+          test -n "$VITE_OSTAYAR_LICENSE_API" || { echo "Missing Worker URL. Run the one-click payment setup workflow or set OSTAYAR_LICENSE_API_URL."; exit 1; }
+          case "$VITE_OSTAYAR_LICENSE_API" in https://*) ;; *) echo "Worker URL must start with https://"; exit 1 ;; esac
+          test "$VITE_OSTAYAR_BAZAAR_SKU" = "ostayar_pro_device_lifetime_390" || { echo "Bazaar product ID mismatch. Expected ostayar_pro_device_lifetime_390."; exit 1; }
+          printf '%s' "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64" | base64 --decode > "$RUNNER_TEMP/ostayar-license-signing-key.pk8"
+          openssl pkey -inform DER -in "$RUNNER_TEMP/ostayar-license-signing-key.pk8" -check -noout >/dev/null
+          VITE_OSTAYAR_LICENSE_PUBLIC_KEY="$(openssl pkey -inform DER -in "$RUNNER_TEMP/ostayar-license-signing-key.pk8" -pubout -outform DER | base64 -w0)"
+          export VITE_OSTAYAR_LICENSE_PUBLIC_KEY
           cd android-build
           npm install
           npm install --save-dev vite
@@ -105,7 +119,7 @@ jobs:
             "bundledWebRuntime": false
           }
           EOF
-          VITE_OSTAYAR_EDITION=customer VITE_OSTAYAR_LICENSE_API="${VITE_OSTAYAR_LICENSE_API:-}" VITE_OSTAYAR_BAZAAR_SKU="${VITE_OSTAYAR_BAZAAR_SKU:-ostayar_pro_device_lifetime_390}" npx vite build --base ./
+          VITE_OSTAYAR_EDITION=customer VITE_OSTAYAR_LICENSE_API="$VITE_OSTAYAR_LICENSE_API" VITE_OSTAYAR_BAZAAR_SKU="$VITE_OSTAYAR_BAZAAR_SKU" VITE_OSTAYAR_LICENSE_PUBLIC_KEY="$VITE_OSTAYAR_LICENSE_PUBLIC_KEY" npx vite build --base ./
           test -s dist/sw.js
           npx cap add android
           python3 - <<'PY'
