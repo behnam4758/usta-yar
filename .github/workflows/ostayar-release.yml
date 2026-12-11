@@ -108,24 +108,27 @@ jobs:
           npx cap add android
           python3 - <<'PY'
           from pathlib import Path
-          import re
           root_gradle = Path("android/build.gradle")
-          text = root_gradle.read_text()
-          if "https://jitpack.io" not in text:
-              pattern = re.compile(r'(allprojects\\s*\\{\\s*repositories\\s*\\{)')
-              text, count = pattern.subn(r'\\1\\n        maven { url "https://jitpack.io" }', text, count=1)
-              if count != 1:
-                  raise SystemExit("Could not add JitPack to allprojects.repositories in android/build.gradle")
-              root_gradle.write_text(text)
+          root_lines = root_gradle.read_text().splitlines()
+          if not any("https://jitpack.io" in line for line in root_lines):
+              all_projects = next((i for i, line in enumerate(root_lines) if line.strip() == "allprojects {"), -1)
+              if all_projects < 0:
+                  raise SystemExit("Could not find allprojects block in android/build.gradle")
+              repositories = next((i for i in range(all_projects + 1, len(root_lines)) if root_lines[i].strip() == "repositories {"), -1)
+              if repositories < 0:
+                  raise SystemExit("Could not find allprojects repositories block in android/build.gradle")
+              root_lines.insert(repositories + 1, '        maven { url "https://jitpack.io" }')
+              root_gradle.write_text("\\n".join(root_lines) + "\\n")
+
           app_gradle = Path("android/app/build.gradle")
-          gradle_text = app_gradle.read_text()
-          dependency = 'implementation "com.github.cafebazaar.Poolakey:poolakey:2.3.0"'
-          if dependency not in gradle_text:
-              match = re.search(r'\\bdependencies\\s*\\{', gradle_text)
-              if not match:
-                  raise SystemExit("Could not find app dependencies block")
-              gradle_text = gradle_text[:match.end()] + "\\n    " + dependency + gradle_text[match.end():]
-              app_gradle.write_text(gradle_text)
+          app_lines = app_gradle.read_text().splitlines()
+          dependency = '    implementation "com.github.cafebazaar.Poolakey:poolakey:2.3.0"'
+          if not any("com.github.cafebazaar.Poolakey:poolakey:2.3.0" in line for line in app_lines):
+              dependencies = next((i for i, line in enumerate(app_lines) if line.strip() == "dependencies {"), -1)
+              if dependencies < 0:
+                  raise SystemExit("Could not find app dependencies block in android/app/build.gradle")
+              app_lines.insert(dependencies + 1, dependency)
+              app_gradle.write_text("\\n".join(app_lines) + "\\n")
           PY
           cp -R android-icons/. android/app/src/main/res/
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
