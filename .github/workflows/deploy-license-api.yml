@@ -25,8 +25,10 @@ jobs:
       BAZAAR_REFRESH_TOKEN: ${{ secrets.BAZAAR_REFRESH_TOKEN }}
       LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64: ${{ secrets.LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64 }}
     steps:
-      - name: Checkout repository
+      - name: Checkout payment release source
         uses: actions/checkout@v4
+        with:
+          ref: auto-payment
 
       - name: Validate deployment configuration
         shell: bash
