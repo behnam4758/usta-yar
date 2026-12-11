@@ -165,6 +165,9 @@ jobs:
           ! grep -q 'نسخه آزمایشی' manifest.webmanifest
           test -s android/app/src/main/res/mipmap-mdpi/ic_launcher.png
           test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          echo '--- generated android/app/build.gradle ---'
+          sed -n '1,140p' android/app/build.gradle
+          echo '--- end generated android/app/build.gradle ---'
           python3 - <<'PY'
           from pathlib import Path
           import re
