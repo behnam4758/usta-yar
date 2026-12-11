@@ -16,7 +16,7 @@ This Worker stores one permanent license per Android installation identity and v
 
 ## Cafe Bazaar product
 
-Create a **consumable in-app product** in the developer panel with:
+Create a normal one-time **in-app product** (not a subscription) in the developer panel. The app consumes the validated receipt after issuing the device-bound permanent license so another device can make its own separate purchase.
 
 - Product ID: `ostayar_pro_device_lifetime_390`
 - Price: 390,000 toman (enter the equivalent amount in the currency unit requested by the panel)
