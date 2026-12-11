@@ -5,6 +5,7 @@ on:
     branches:
       - ostayar-test
       - lock-review
+      - customer-final
 
 permissions:
   contents: read
@@ -32,6 +33,11 @@ jobs:
           # Android PrintJob has no refresh() method; remove the invalid call before compilation.
           sed -i '/activePrintJob\.refresh();/d' source/android-native/NativePrintPlugin.java
           ! grep -q 'activePrintJob.refresh()' source/android-native/NativePrintPlugin.java
+          test -d customer-patch
+          cp -R customer-patch/. source/
+          cat >> source/css/style.css <<'EOF'
+          .license-panel{max-width:720px;margin:18px auto;border-color:#b8a06a}.license-panel label{display:block;margin:14px 0 6px}.license-panel input,.license-panel textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#172337;font:inherit}.license-panel input[readonly]{font-size:13px}.license-panel p{line-height:1.9}.license-panel .form-actions{display:flex;gap:10px;flex-wrap:wrap}
+          EOF
           cp -R source/. android-build/
 
       - name: Export extracted source for focused lock review
