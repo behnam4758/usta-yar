@@ -106,7 +106,7 @@ jobs:
           cp android-native/MainActivity.java "$JAVA_DIR/"
           cp android-native/NativePrintPlugin.java "$JAVA_DIR/"
           cp android-native/NativeFilesPlugin.java "$JAVA_DIR/"
-          sed -i 's/package ir.ostayar.customer2026;/package ir.ostayar.customer2026;/' "$JAVA_DIR"/*.java
+          sed -i 's/package ir.ostayar.release2026;/package ir.ostayar.customer2026;/' "$JAVA_DIR"/*.java
           npx cap sync android
 
       - name: Verify identity, features, icons and configure signing
@@ -118,12 +118,12 @@ jobs:
         run: |
           set -euo pipefail
           cd android-build
-          grep -q '"appId": "ir.ostayar.release2026"' capacitor.config.json
-          grep -q 'package ir.ostayar.release2026;' android/app/src/main/java/ir/ostayar/release2026/MainActivity.java
-          grep -q 'package ir.ostayar.release2026;' android/app/src/main/java/ir/ostayar/release2026/NativePrintPlugin.java
-          grep -q 'package ir.ostayar.release2026;' android/app/src/main/java/ir/ostayar/release2026/NativeFilesPlugin.java
-          grep -q 'registerPlugin(NativePrintPlugin.class)' android/app/src/main/java/ir/ostayar/release2026/MainActivity.java
-          grep -q 'registerPlugin(NativeFilesPlugin.class)' android/app/src/main/java/ir/ostayar/release2026/MainActivity.java
+          grep -q '"appId": "ir.ostayar.customer2026"' capacitor.config.json
+          grep -q 'package ir.ostayar.customer2026;' android/app/src/main/java/ir/ostayar/customer2026/MainActivity.java
+          grep -q 'package ir.ostayar.customer2026;' android/app/src/main/java/ir/ostayar/customer2026/NativePrintPlugin.java
+          grep -q 'package ir.ostayar.customer2026;' android/app/src/main/java/ir/ostayar/customer2026/NativeFilesPlugin.java
+          grep -q 'registerPlugin(NativePrintPlugin.class)' android/app/src/main/java/ir/ostayar/customer2026/MainActivity.java
+          grep -q 'registerPlugin(NativeFilesPlugin.class)' android/app/src/main/java/ir/ostayar/customer2026/MainActivity.java
           grep -q 'شروع مجدد برنامه از صفر' js/modules/reports.js
           ! grep -q 'نسخه آزمایشی' js/app.js
           ! grep -q 'نسخه آزمایشی' manifest.webmanifest
