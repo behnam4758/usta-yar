@@ -6,6 +6,7 @@ const PRODUCT = "ostayar-pro";
 const PRODUCT_ID = import.meta.env.VITE_OSTAYAR_BAZAAR_SKU || "ostayar_pro_device_lifetime_390";
 const LICENSE_API = (import.meta.env.VITE_OSTAYAR_LICENSE_API || "").replace(/\/+$/, "");
 const PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEf0pnU30wvmJQt7+lAEgxnBVaGTn7ktBlpTS0yE6uTpy9RrEm49wW89+EkhAsdJZLHdy1K8R0Ca60P2kkUV9K1A==";
+const LEGACY_PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEoYm5OInSoodbpvRwKm0sjuTIW3Z6Yuf/4UIojiiKf2PQvQaIG23ff8ZFzDNvlIbVNmPcBhaykSKcz0XWAGysOw==";
 
 export const IS_CREATOR_BUILD = import.meta.env.VITE_OSTAYAR_EDITION === "creator";
 
@@ -42,14 +43,14 @@ export async function getDeviceId() {
   return id;
 }
 
-async function verifyToken(token, expectedDeviceId = null) {
-  if (typeof token !== "string") return false;
+async function readVerifiedPayload(token, publicKeyBase64) {
+  if (typeof token !== "string") return null;
   const [payloadPart, signaturePart, extra] = token.trim().split(".");
-  if (!payloadPart || !signaturePart || extra !== undefined) return false;
+  if (!payloadPart || !signaturePart || extra !== undefined) return null;
   try {
     const key = await crypto.subtle.importKey(
       "spki",
-      decode64url(PUBLIC_KEY),
+      decode64url(publicKeyBase64),
       { name: "ECDSA", namedCurve: "P-256" },
       false,
       ["verify"],
@@ -60,15 +61,26 @@ async function verifyToken(token, expectedDeviceId = null) {
       decode64url(signaturePart),
       new TextEncoder().encode(payloadPart),
     );
-    if (!validSignature) return false;
-
-    const payload = JSON.parse(new TextDecoder().decode(decode64url(payloadPart)));
-    const deviceId = expectedDeviceId || await getDeviceId();
-    return payload.v === 1 && payload.p === PRODUCT && payload.d === deviceId;
+    if (!validSignature) return null;
+    return JSON.parse(new TextDecoder().decode(decode64url(payloadPart)));
   } catch (error) {
     console.warn("License verification failed", error);
-    return false;
+    return null;
   }
+}
+
+async function verifyToken(token, expectedDeviceId = null) {
+  const payload = await readVerifiedPayload(token, PUBLIC_KEY);
+  const deviceId = expectedDeviceId || await getDeviceId();
+  return !!payload && payload.v === 1 && payload.p === PRODUCT && payload.d === deviceId;
+}
+
+// Keep licenses issued by the previous manual activation system valid on this app installation.
+async function verifyLegacyToken(token) {
+  const legacyDeviceId = localStorage.getItem(DEVICE_KEY);
+  if (!legacyDeviceId) return false;
+  const payload = await readVerifiedPayload(token, LEGACY_PUBLIC_KEY);
+  return !!payload && payload.v === 1 && payload.p === PRODUCT && payload.d === legacyDeviceId;
 }
 
 async function postLicenseApi(path, body) {
@@ -167,6 +179,9 @@ export async function hasProAccess() {
   const token = localStorage.getItem(LICENSE_KEY);
   if (token && await verifyToken(token)) {
     await retryPendingConsumption();
+    return true;
+  }
+  if (token && await verifyLegacyToken(token)) {
     return true;
   }
   const deviceId = await getDeviceId();
