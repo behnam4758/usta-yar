@@ -16,7 +16,7 @@ function json(data, status = 200) {
 }
 
 function decodeBase64(value) {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const normalized = value.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
   const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
