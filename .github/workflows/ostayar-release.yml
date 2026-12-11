@@ -7,6 +7,7 @@ on:
       - ostayar-test
       - lock-review
       - customer-final
+      - auto-payment
 
 permissions:
   contents: read
@@ -38,6 +39,9 @@ jobs:
           cp -R customer-patch/. source/
           cat >> source/css/style.css <<'EOF'
           .license-panel{max-width:720px;margin:18px auto;border-color:#b8a06a}.license-panel label{display:block;margin:14px 0 6px}.license-panel input,.license-panel textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#172337;font:inherit}.license-panel input[readonly]{font-size:13px}.license-panel p{line-height:1.9}.license-panel .form-actions{display:flex;gap:10px;flex-wrap:wrap}
+          .license-price{display:flex;flex-direction:column;gap:5px;margin:18px 0;padding:16px;border:1px solid #b8a06a;border-radius:12px;background:rgba(184,160,106,.08)}
+          .license-price strong{font-size:1.35rem;color:#b8a06a}.license-price span,.license-footnote{font-size:.88rem;color:var(--muted,#7b8795)}
+          .license-panel button:disabled{opacity:.6;cursor:wait}
           EOF
           cp -R source/. android-build/
 
@@ -83,6 +87,9 @@ jobs:
           echo "Release key detected and alias verified."
 
       - name: Build web app and prepare Capacitor with selected icons
+        env:
+          VITE_OSTAYAR_LICENSE_API: ${{ vars.OSTAYAR_LICENSE_API_URL }}
+          VITE_OSTAYAR_BAZAAR_SKU: ${{ vars.OSTAYAR_BAZAAR_PRODUCT_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -97,8 +104,29 @@ jobs:
             "bundledWebRuntime": false
           }
           EOF
-          VITE_OSTAYAR_EDITION=customer npx vite build --base ./
+          VITE_OSTAYAR_EDITION=customer VITE_OSTAYAR_LICENSE_API="${VITE_OSTAYAR_LICENSE_API:-}" VITE_OSTAYAR_BAZAAR_SKU="${VITE_OSTAYAR_BAZAAR_SKU:-ostayar_pro_device_lifetime_390}" npx vite build --base ./
           npx cap add android
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          settings = Path("android/settings.gradle")
+          text = settings.read_text()
+          if "https://jitpack.io" not in text:
+              pattern = re.compile(r'(dependencyResolutionManagement\s*\{[\s\S]*?\brepositories\s*\{)')
+              text, count = pattern.subn(r'\1\n        maven { url "https://jitpack.io" }', text, count=1)
+              if count != 1:
+                  raise SystemExit("Could not add JitPack to dependencyResolutionManagement repositories")
+              settings.write_text(text)
+          app_gradle = Path("android/app/build.gradle")
+          gradle_text = app_gradle.read_text()
+          dependency = 'implementation "com.github.cafebazaar.Poolakey:poolakey:2.3.0"'
+          if dependency not in gradle_text:
+              match = re.search(r'\bdependencies\s*\{', gradle_text)
+              if not match:
+                  raise SystemExit("Could not find app dependencies block")
+              gradle_text = gradle_text[:match.end()] + "\n    " + dependency + gradle_text[match.end():]
+              app_gradle.write_text(gradle_text)
+          PY
           cp -R android-icons/. android/app/src/main/res/
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
@@ -107,6 +135,7 @@ jobs:
           cp android-native/MainActivity.java "$JAVA_DIR/"
           cp android-native/NativePrintPlugin.java "$JAVA_DIR/"
           cp android-native/NativeFilesPlugin.java "$JAVA_DIR/"
+          cp android-native/BazaarBillingPlugin.java "$JAVA_DIR/"
           sed -i 's/package ir.ostayar.release2026;/package ir.ostayar.customer2026;/' "$JAVA_DIR"/*.java
           npx cap sync android
 
@@ -125,6 +154,9 @@ jobs:
           grep -q 'package ir.ostayar.customer2026;' android/app/src/main/java/ir/ostayar/customer2026/NativeFilesPlugin.java
           grep -q 'registerPlugin(NativePrintPlugin.class)' android/app/src/main/java/ir/ostayar/customer2026/MainActivity.java
           grep -q 'registerPlugin(NativeFilesPlugin.class)' android/app/src/main/java/ir/ostayar/customer2026/MainActivity.java
+          grep -q 'registerPlugin(BazaarBillingPlugin.class)' android/app/src/main/java/ir/ostayar/customer2026/MainActivity.java
+          grep -q 'package ir.ostayar.customer2026;' android/app/src/main/java/ir/ostayar/customer2026/BazaarBillingPlugin.java
+          grep -q 'com.github.cafebazaar.Poolakey:poolakey:2.3.0' android/app/build.gradle
           grep -q 'شروع مجدد برنامه از صفر' js/modules/reports.js
           ! grep -q 'نسخه آزمایشی' js/app.js
           ! grep -q 'نسخه آزمایشی' manifest.webmanifest
@@ -156,7 +188,7 @@ jobs:
               raise SystemExit("Could not find defaultConfig { in app/build.gradle")
           default_end = s.find("}", default_match.end())
           block = s[default_match.end():default_end]
-          block, n = re.subn(r'versionCode\s+\d+', 'versionCode 3', block, count=1)
+          block, n = re.subn(r'versionCode\s+\d+', 'versionCode 4', block, count=1)
           if n == 0:
               raise SystemExit("Could not update versionCode")
           s = s[:default_match.end()] + block + s[default_end:]
@@ -171,7 +203,7 @@ jobs:
           p.write_text(s)
           PY
           grep -q 'signingConfig signingConfigs.release' android/app/build.gradle
-          grep -q 'versionCode 3' android/app/build.gradle
+          grep -q 'versionCode 4' android/app/build.gradle
 
       - name: Build signed Release APK and AAB
         env:
@@ -189,7 +221,7 @@ jobs:
       - name: Upload signed release files
         uses: actions/upload-artifact@v4
         with:
-          name: ostayar-customer-locked2026
+          name: ${{ vars.OSTAYAR_LICENSE_API_URL != '' && 'ostayar-customer-automatic-payment' || 'ostayar-customer-needs-cloudflare-setup' }}
           path: |
             android-build/android/app/build/outputs/apk/release/app-release.apk
             android-build/android/app/build/outputs/bundle/release/app-release.aab
