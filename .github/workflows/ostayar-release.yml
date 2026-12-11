@@ -84,22 +84,23 @@ jobs:
           npm install --save-dev vite
           cat > capacitor.config.json <<'EOF'
           {
-            "appId": "ir.ostayar.release2026",
+            "appId": "ir.ostayar.customer2026",
             "appName": "اوستا یار",
             "webDir": "dist",
             "bundledWebRuntime": false
           }
           EOF
-          npx vite build --base ./
+          VITE_OSTAYAR_EDITION=customer npx vite build --base ./
           npx cap add android
           cp -R android-icons/. android/app/src/main/res/
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-          JAVA_DIR="android/app/src/main/java/ir/ostayar/release2026"
+          JAVA_DIR="android/app/src/main/java/ir/ostayar/customer2026"
           mkdir -p "$JAVA_DIR"
           cp android-native/MainActivity.java "$JAVA_DIR/"
           cp android-native/NativePrintPlugin.java "$JAVA_DIR/"
           cp android-native/NativeFilesPlugin.java "$JAVA_DIR/"
+          sed -i 's/package ir.ostayar.customer2026;/package ir.ostayar.customer2026;/' "$JAVA_DIR"/*.java
           npx cap sync android
 
       - name: Verify identity, features, icons and configure signing
@@ -181,7 +182,7 @@ jobs:
       - name: Upload signed release files
         uses: actions/upload-artifact@v4
         with:
-          name: ostayar-signed-release2026
+          name: ostayar-customer-locked2026
           path: |
             android-build/android/app/build/outputs/apk/release/app-release.apk
             android-build/android/app/build/outputs/bundle/release/app-release.aab
