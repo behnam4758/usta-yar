@@ -110,15 +110,21 @@ jobs:
           from pathlib import Path
           root_gradle = Path("android/build.gradle")
           root_lines = root_gradle.read_text().splitlines()
-          if not any("https://jitpack.io" in line for line in root_lines):
-              all_projects = next((i for i, line in enumerate(root_lines) if line.strip() == "allprojects {"), -1)
-              if all_projects < 0:
-                  raise SystemExit("Could not find allprojects block in android/build.gradle")
-              repositories = next((i for i in range(all_projects + 1, len(root_lines)) if root_lines[i].strip() == "repositories {"), -1)
-              if repositories < 0:
-                  raise SystemExit("Could not find allprojects repositories block in android/build.gradle")
-              root_lines.insert(repositories + 1, '        maven { url "https://jitpack.io" }')
-              root_gradle.write_text("\n".join(root_lines) + "\n")
+
+          def ensure_repo(block_name, repo_line):
+              block = next((i for i, line in enumerate(root_lines) if line.strip() == block_name + " {"), -1)
+              if block < 0:
+                  raise SystemExit("Could not find " + block_name + " block in android/build.gradle")
+              repos = next((i for i in range(block + 1, len(root_lines)) if root_lines[i].strip() == "repositories {"), -1)
+              if repos < 0:
+                  raise SystemExit("Could not find " + block_name + " repositories block")
+              if not any(repo_line.strip() in line for line in root_lines[repos + 1:]):
+                  root_lines.insert(repos + 1, repo_line)
+
+          ensure_repo("buildscript", '        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }')
+          ensure_repo("allprojects", '        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }')
+          ensure_repo("allprojects", '        maven { url "https://jitpack.io" }')
+          root_gradle.write_text("\n".join(root_lines) + "\n")
 
           app_gradle = Path("android/app/build.gradle")
           app_lines = app_gradle.read_text().splitlines()
