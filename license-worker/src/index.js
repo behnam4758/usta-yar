@@ -107,6 +107,18 @@ async function getExistingLicense(env, deviceId) {
   ).bind(deviceId).first();
 }
 
+async function getPurchaseTokenOwner(env, purchaseToken) {
+  return env.DB.prepare(
+    "SELECT device_id, product_id FROM purchase_tokens WHERE purchase_token = ?1 LIMIT 1"
+  ).bind(purchaseToken).first();
+}
+
+async function recordPurchaseToken(env, deviceId, productId, purchaseToken) {
+  return env.DB.prepare(
+    "INSERT OR IGNORE INTO purchase_tokens (purchase_token, device_id, product_id, created_at) VALUES (?1, ?2, ?3, ?4)"
+  ).bind(purchaseToken, deviceId, productId, new Date().toISOString()).run();
+}
+
 async function handleLicenseStatus(request, env) {
   const body = await request.json().catch(() => null);
   if (!body || !validDeviceId(body.deviceId)) return json({ ok: false, error: "شناسه دستگاه معتبر نیست." }, 400);
@@ -134,14 +146,16 @@ async function handleActivate(request, env) {
     return json({ ok: false, error: "خرید به شناسه همین دستگاه متصل نیست." }, 403);
   }
 
-  const existing = await getExistingLicense(env, body.deviceId);
-  if (existing) return json({ ok: true, active: true, alreadyActive: true, license: existing.license_token });
-
-  const tokenOwner = await env.DB.prepare(
-    "SELECT device_id FROM licenses WHERE purchase_token = ?1 LIMIT 1"
-  ).bind(purchaseToken).first();
-  if (tokenOwner && tokenOwner.device_id !== body.deviceId) {
+  // A token already recorded for another device can never be reused.
+  const priorTokenOwner = await getPurchaseTokenOwner(env, purchaseToken);
+  if (priorTokenOwner && priorTokenOwner.device_id !== body.deviceId) {
     return json({ ok: false, error: "این خرید قبلاً برای دستگاه دیگری استفاده شده است." }, 409);
+  }
+
+  // An already-recorded receipt for this same device is idempotent.
+  if (priorTokenOwner && priorTokenOwner.device_id === body.deviceId) {
+    const existingLicense = await getExistingLicense(env, body.deviceId);
+    if (existingLicense) return json({ ok: true, active: true, alreadyActive: true, license: existingLicense.license_token });
   }
 
   let purchase;
@@ -157,6 +171,22 @@ async function handleActivate(request, env) {
   }
   if (purchase.developerPayload !== expectedPayload) {
     return json({ ok: false, error: "شناسه دستگاه در رسید رسمی خرید مطابقت ندارد." }, 403);
+  }
+
+  // Record every validated receipt, including repeat purchases on an already licensed device.
+  const recorded = await recordPurchaseToken(env, body.deviceId, productId, purchaseToken);
+  if (!recorded.success || Number(recorded.meta?.changes || 0) !== 1) {
+    const racedOwner = await getPurchaseTokenOwner(env, purchaseToken);
+    if (!racedOwner || racedOwner.device_id !== body.deviceId) {
+      return json({ ok: false, error: "این رسید خرید قبلاً برای دستگاه دیگری ثبت شده است." }, 409);
+    }
+  }
+
+  // If the device already has its permanent license, retain it and just bind this newly
+  // verified purchase token to the same device so Bazaar can safely consume the receipt.
+  const existing = await getExistingLicense(env, body.deviceId);
+  if (existing) {
+    return json({ ok: true, active: true, alreadyActive: true, license: existing.license_token });
   }
 
   const licenseToken = await signLicense(env, body.deviceId, purchaseToken);
