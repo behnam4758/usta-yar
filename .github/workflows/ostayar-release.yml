@@ -22,8 +22,10 @@ jobs:
   build-release:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout payment release source
         uses: actions/checkout@v4
+        with:
+          ref: auto-payment
 
       - name: Verify and extract final source
         shell: bash
