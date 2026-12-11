@@ -86,18 +86,65 @@ async function postLicenseApi(path, body) {
   return data;
 }
 
+async function findUnconsumedBazaarPurchase(deviceId) {
+  const native = getNativeBilling();
+  if (!native?.getPurchasedProducts) return null;
+  const expectedPayload = `ostayar:v1:${deviceId}`;
+  const result = await native.getPurchasedProducts();
+  const purchases = Array.isArray(result?.purchases) ? result.purchases : [];
+  return purchases.find(purchase =>
+    purchase?.productId === PRODUCT_ID &&
+    purchase?.developerPayload === expectedPayload &&
+    typeof purchase?.purchaseToken === "string" &&
+    purchase.purchaseToken.length > 0
+  ) || null;
+}
+
 async function retryPendingConsumption() {
   const native = getNativeBilling();
   if (!native?.consumePurchase) return;
+  const deviceId = await getDeviceId();
   let pending = null;
   try { pending = JSON.parse(localStorage.getItem(PENDING_PURCHASE_KEY) || "null"); } catch { pending = null; }
-  if (!pending?.purchaseToken) return;
-  try {
-    await native.consumePurchase({ purchaseToken: pending.purchaseToken });
-    localStorage.removeItem(PENDING_PURCHASE_KEY);
-  } catch (error) {
-    console.info("The purchase token will be released when Bazaar is reachable:", error);
+
+  if (pending?.purchaseToken && pending.deviceId === deviceId) {
+    try {
+      await native.consumePurchase({ purchaseToken: pending.purchaseToken });
+      localStorage.removeItem(PENDING_PURCHASE_KEY);
+      return;
+    } catch (error) {
+      console.info("The purchase token will be released when Bazaar is reachable:", error);
+      return;
+    }
   }
+
+  // Recover a paid but not-yet-consumed purchase if the app was closed before its receipt was saved.
+  try {
+    const purchase = await findUnconsumedBazaarPurchase(deviceId);
+    if (purchase) {
+      await native.consumePurchase({ purchaseToken: purchase.purchaseToken });
+    }
+  } catch (error) {
+    console.info("Could not check for an older unconsumed Bazaar purchase:", error);
+  }
+}
+
+async function recoverUnconsumedPurchase(deviceId) {
+  const native = getNativeBilling();
+  if (!native?.getPurchasedProducts || !native?.consumePurchase) return false;
+  const purchase = await findUnconsumedBazaarPurchase(deviceId);
+  if (!purchase) return false;
+
+  const pending = {
+    deviceId,
+    productId: PRODUCT_ID,
+    purchaseToken: purchase.purchaseToken,
+    developerPayload: purchase.developerPayload,
+    createdAt: Date.now(),
+  };
+  localStorage.setItem(PENDING_PURCHASE_KEY, JSON.stringify(pending));
+  await completePendingPurchase(native, deviceId, pending);
+  return true;
 }
 
 async function restoreOnlineLicense(deviceId) {
@@ -123,7 +170,14 @@ export async function hasProAccess() {
     return true;
   }
   const deviceId = await getDeviceId();
-  return restoreOnlineLicense(deviceId);
+  if (await restoreOnlineLicense(deviceId)) return true;
+  if (!LICENSE_API) return false;
+  try {
+    return await recoverUnconsumedPurchase(deviceId);
+  } catch (error) {
+    console.info("Unconsumed purchase recovery did not complete:", error.message);
+    return false;
+  }
 }
 
 export async function activateProLicense(code) {
