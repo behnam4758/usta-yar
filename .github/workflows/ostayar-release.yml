@@ -171,7 +171,7 @@ jobs:
           p.write_text(s)
           PY
           grep -q 'signingConfig signingConfigs.release' android/app/build.gradle
-          grep -q 'versionCode 2' android/app/build.gradle
+          grep -q 'versionCode 3' android/app/build.gradle
 
       - name: Build signed Release APK and AAB
         env:
