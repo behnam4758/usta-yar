@@ -1,0 +1,12 @@
+name: OstaYar One-Click Payment Setup and Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run-payment-release:
+    uses: behnam4758/usta-yar/.github/workflows/ostayar-full-release.yml@auto-payment
+    secrets: inherit
