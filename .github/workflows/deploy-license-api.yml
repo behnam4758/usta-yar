@@ -89,7 +89,7 @@ jobs:
           api_url="https://ostayar-license-api.${subdomain}.workers.dev"
           healthy=false
           for attempt in {1..10}; do
-            if curl -fsS "$api_url/health" | jq -e '.ok == true' >/dev/null; then
+            if curl -fsS "$api_url/health" | jq -e '.ok == true and .configured == true and .database == true and .bazaarAuth == true and .licenseSigningKey == true' >/dev/null; then
               healthy=true
               break
             fi
