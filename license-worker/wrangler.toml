@@ -1,0 +1,13 @@
+name = "ostayar-license-api"
+main = "src/index.js"
+compatibility_date = "2026-12-12"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ostayar-licenses"
+database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+BAZAAR_PACKAGE_NAME = "ir.ostayar.customer2026"
+BAZAAR_PRODUCT_ID = "ostayar_pro_device_lifetime_390"
