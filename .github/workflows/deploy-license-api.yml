@@ -2,7 +2,25 @@ name: Deploy OstaYar License API
 
 on:
   workflow_dispatch:
+    inputs:
+      bazaar_authorization_code:
+        description: "One-time Cafe Bazaar OAuth authorization code (or use BAZAAR_REFRESH_TOKEN secret)"
+        required: false
+        type: string
+      bazaar_redirect_uri:
+        description: "Exact HTTPS redirect URI registered for the Bazaar API client"
+        required: false
+        type: string
   workflow_call:
+    inputs:
+      bazaar_authorization_code:
+        description: "One-time Cafe Bazaar OAuth authorization code"
+        required: false
+        type: string
+      bazaar_redirect_uri:
+        description: "Exact registered HTTPS redirect URI"
+        required: false
+        type: string
     outputs:
       license_api_url:
         description: "The deployed Worker HTTPS endpoint"
@@ -23,6 +41,8 @@ jobs:
       BAZAAR_CLIENT_ID: ${{ secrets.BAZAAR_CLIENT_ID }}
       BAZAAR_CLIENT_SECRET: ${{ secrets.BAZAAR_CLIENT_SECRET }}
       BAZAAR_REFRESH_TOKEN: ${{ secrets.BAZAAR_REFRESH_TOKEN }}
+      BAZAAR_AUTHORIZATION_CODE: ${{ inputs.bazaar_authorization_code }}
+      BAZAAR_REDIRECT_URI: ${{ inputs.bazaar_redirect_uri }}
       LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64: ${{ secrets.LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64 }}
     steps:
       - name: Checkout payment release source
@@ -39,7 +59,11 @@ jobs:
           test -n "$OSTAYAR_D1_DATABASE_ID"
           test -n "$BAZAAR_CLIENT_ID"
           test -n "$BAZAAR_CLIENT_SECRET"
-          test -n "$BAZAAR_REFRESH_TOKEN"
+          if [[ -z "$BAZAAR_REFRESH_TOKEN" ]]; then
+            test -n "$BAZAAR_AUTHORIZATION_CODE" || { echo "Enter Bazaar authorization code in the workflow input or add BAZAAR_REFRESH_TOKEN secret."; exit 1; }
+            test -n "$BAZAAR_REDIRECT_URI" || { echo "Enter the exact registered HTTPS redirect URI in the workflow input."; exit 1; }
+            case "$BAZAAR_REDIRECT_URI" in https://*) ;; *) echo "Bazaar redirect URI must start with https://"; exit 1 ;; esac
+          fi
           test -n "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64"
           printf '%s' "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64" | base64 --decode > "$RUNNER_TEMP/ostayar-license-signing-key.pk8"
           openssl pkey -inform DER -in "$RUNNER_TEMP/ostayar-license-signing-key.pk8" -check -noout >/dev/null
@@ -72,6 +96,19 @@ jobs:
           set -euo pipefail
           printf '%s' "$BAZAAR_CLIENT_ID" | wrangler secret put BAZAAR_CLIENT_ID --config license-worker/wrangler.toml
           printf '%s' "$BAZAAR_CLIENT_SECRET" | wrangler secret put BAZAAR_CLIENT_SECRET --config license-worker/wrangler.toml
+          if [[ -z "$BAZAAR_REFRESH_TOKEN" ]]; then
+            echo "::add-mask::$BAZAAR_AUTHORIZATION_CODE"
+            token_response="$(curl -fsS -X POST \
+              -H "Content-Type: application/x-www-form-urlencoded" \
+              --data-urlencode "grant_type=authorization_code" \
+              --data-urlencode "client_id=$BAZAAR_CLIENT_ID" \
+              --data-urlencode "client_secret=$BAZAAR_CLIENT_SECRET" \
+              --data-urlencode "code=$BAZAAR_AUTHORIZATION_CODE" \
+              --data-urlencode "redirect_uri=$BAZAAR_REDIRECT_URI" \
+              "https://pardakht.cafebazaar.ir/devapi/v2/auth/token/")"
+            BAZAAR_REFRESH_TOKEN="$(printf '%s' "$token_response" | jq -er '.refresh_token')" || { echo "Cafe Bazaar did not return a refresh token. Check the code and exact redirect URI, then obtain a new code."; exit 1; }
+          fi
+          echo "::add-mask::$BAZAAR_REFRESH_TOKEN"
           printf '%s' "$BAZAAR_REFRESH_TOKEN" | wrangler secret put BAZAAR_REFRESH_TOKEN --config license-worker/wrangler.toml
           printf '%s' "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64" | wrangler secret put LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64 --config license-worker/wrangler.toml
 
