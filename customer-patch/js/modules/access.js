@@ -86,12 +86,27 @@ async function postLicenseApi(path, body) {
   return data;
 }
 
+async function retryPendingConsumption() {
+  const native = getNativeBilling();
+  if (!native?.consumePurchase) return;
+  let pending = null;
+  try { pending = JSON.parse(localStorage.getItem(PENDING_PURCHASE_KEY) || "null"); } catch { pending = null; }
+  if (!pending?.purchaseToken) return;
+  try {
+    await native.consumePurchase({ purchaseToken: pending.purchaseToken });
+    localStorage.removeItem(PENDING_PURCHASE_KEY);
+  } catch (error) {
+    console.info("The purchase token will be released when Bazaar is reachable:", error);
+  }
+}
+
 async function restoreOnlineLicense(deviceId) {
   if (!LICENSE_API) return false;
   try {
     const result = await postLicenseApi("/api/license/status", { deviceId });
     if (result.active && result.license && await verifyToken(result.license, deviceId)) {
       localStorage.setItem(LICENSE_KEY, result.license);
+      await retryPendingConsumption();
       return true;
     }
   } catch (error) {
@@ -103,7 +118,10 @@ async function restoreOnlineLicense(deviceId) {
 export async function hasProAccess() {
   if (IS_CREATOR_BUILD) return true;
   const token = localStorage.getItem(LICENSE_KEY);
-  if (token && await verifyToken(token)) return true;
+  if (token && await verifyToken(token)) {
+    await retryPendingConsumption();
+    return true;
+  }
   const deviceId = await getDeviceId();
   return restoreOnlineLicense(deviceId);
 }
@@ -164,7 +182,12 @@ export async function buyAndActivatePro() {
     throw new Error("خرید نسخه ویژه فقط از داخل نسخه اندروید اوستا یار و با کافه‌بازار امکان‌پذیر است.");
   }
 
-  const deviceId = await getDeviceId();
+  const nativeIdentity = await native.getDeviceId();
+  const deviceId = typeof nativeIdentity?.deviceId === "string" ? nativeIdentity.deviceId.toLowerCase() : "";
+  if (!/^[a-f0-9]{16,128}$/.test(deviceId)) {
+    throw new Error("شناسه پایدار اندروید دریافت نشد؛ برای جلوگیری از خرید ناموفق، پرداخت آغاز نشد.");
+  }
+
   let pending = null;
   try { pending = JSON.parse(localStorage.getItem(PENDING_PURCHASE_KEY) || "null"); } catch { pending = null; }
 
