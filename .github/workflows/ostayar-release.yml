@@ -118,7 +118,7 @@ jobs:
               if repositories < 0:
                   raise SystemExit("Could not find allprojects repositories block in android/build.gradle")
               root_lines.insert(repositories + 1, '        maven { url "https://jitpack.io" }')
-              root_gradle.write_text("\\n".join(root_lines) + "\\n")
+              root_gradle.write_text("\n".join(root_lines) + "\n")
 
           app_gradle = Path("android/app/build.gradle")
           app_lines = app_gradle.read_text().splitlines()
@@ -128,7 +128,7 @@ jobs:
               if dependencies < 0:
                   raise SystemExit("Could not find app dependencies block in android/app/build.gradle")
               app_lines.insert(dependencies + 1, dependency)
-              app_gradle.write_text("\\n".join(app_lines) + "\\n")
+              app_gradle.write_text("\n".join(app_lines) + "\n")
           PY
           cp -R android-icons/. android/app/src/main/res/
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
@@ -170,43 +170,42 @@ jobs:
           echo '--- end generated android/app/build.gradle ---'
           python3 - <<'PY'
           from pathlib import Path
-          import re
           p = Path("android/app/build.gradle")
-          s = p.read_text()
-          if "signingConfigs {" in s:
+          lines = p.read_text().splitlines()
+
+          if any(line.strip() == "signingConfigs {" for line in lines):
               raise SystemExit("Signing config already exists; refusing to duplicate it.")
-          android_match = re.search(r'\bandroid\s*\{', s)
-          if not android_match:
-              raise SystemExit("Could not find android { in app/build.gradle")
-          signing = '''
-              signingConfigs {
-                  release {
-                      storeFile file(System.getenv("OSTAYAR_KEYSTORE_FILE"))
-                      storePassword System.getenv("OSTAYAR_KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("OSTAYAR_KEY_ALIAS")
-                      keyPassword System.getenv("OSTAYAR_KEYSTORE_PASSWORD")
-                  }
-              }
-          '''
-          s = s[:android_match.end()] + signing + s[android_match.end():]
-          default_match = re.search(r'defaultConfig\s*\{', s)
-          if not default_match:
-              raise SystemExit("Could not find defaultConfig { in app/build.gradle")
-          default_end = s.find("}", default_match.end())
-          block = s[default_match.end():default_end]
-          block, n = re.subn(r'versionCode\s+\d+', 'versionCode 4', block, count=1)
-          if n == 0:
-              raise SystemExit("Could not update versionCode")
-          s = s[:default_match.end()] + block + s[default_end:]
-          build_types = re.search(r'\bbuildTypes\s*\{', s)
-          if not build_types:
-              raise SystemExit("Could not find buildTypes { in app/build.gradle")
-          release = re.search(r'\brelease\s*\{', s[build_types.end():])
-          if not release:
-              raise SystemExit("Could not find release { inside buildTypes")
-          insert_at = build_types.end() + release.end()
-          s = s[:insert_at] + '\n            signingConfig signingConfigs.release\n' + s[insert_at:]
-          p.write_text(s)
+
+          android_index = next((i for i, line in enumerate(lines) if line.strip() == "android {"), -1)
+          if android_index < 0:
+              raise SystemExit("Could not find android block in app/build.gradle")
+
+          signing_block = [
+              "    signingConfigs {",
+              "        release {",
+              '            storeFile file(System.getenv("OSTAYAR_KEYSTORE_FILE"))',
+              '            storePassword System.getenv("OSTAYAR_KEYSTORE_PASSWORD")',
+              '            keyAlias System.getenv("OSTAYAR_KEY_ALIAS")',
+              '            keyPassword System.getenv("OSTAYAR_KEYSTORE_PASSWORD")',
+              "        }",
+              "    }",
+          ]
+          lines[android_index + 1:android_index + 1] = signing_block
+
+          version_index = next((i for i, line in enumerate(lines) if line.strip().startswith("versionCode ")), -1)
+          if version_index < 0:
+              raise SystemExit("Could not find versionCode in app/build.gradle")
+          indent = lines[version_index][:len(lines[version_index]) - len(lines[version_index].lstrip())]
+          lines[version_index] = indent + "versionCode 4"
+
+          build_types_index = next((i for i, line in enumerate(lines) if line.strip() == "buildTypes {"), -1)
+          if build_types_index < 0:
+              raise SystemExit("Could not find buildTypes block in app/build.gradle")
+          release_index = next((i for i in range(build_types_index + 1, len(lines)) if lines[i].strip() == "release {"), -1)
+          if release_index < 0:
+              raise SystemExit("Could not find release block in buildTypes")
+          lines.insert(release_index + 1, "            signingConfig signingConfigs.release")
+          p.write_text("\n".join(lines) + "\n")
           PY
           grep -q 'signingConfig signingConfigs.release' android/app/build.gradle
           grep -q 'versionCode 4' android/app/build.gradle
