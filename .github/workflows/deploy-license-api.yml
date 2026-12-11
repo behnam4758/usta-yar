@@ -59,9 +59,9 @@ jobs:
           test -n "$OSTAYAR_D1_DATABASE_ID"
           test -n "$BAZAAR_CLIENT_ID"
           test -n "$BAZAAR_CLIENT_SECRET"
-          if [[ -z "$BAZAAR_REFRESH_TOKEN" ]]; then
-            test -n "$BAZAAR_AUTHORIZATION_CODE" || { echo "Enter Bazaar authorization code in the workflow input or add BAZAAR_REFRESH_TOKEN secret."; exit 1; }
-            test -n "$BAZAAR_REDIRECT_URI" || { echo "Enter the exact registered HTTPS redirect URI in the workflow input."; exit 1; }
+          if [[ -n "$BAZAAR_AUTHORIZATION_CODE" || -n "$BAZAAR_REDIRECT_URI" ]]; then
+            test -n "$BAZAAR_AUTHORIZATION_CODE" || { echo "Bazaar authorization code is missing."; exit 1; }
+            test -n "$BAZAAR_REDIRECT_URI" || { echo "The exact registered HTTPS redirect URI is missing."; exit 1; }
             case "$BAZAAR_REDIRECT_URI" in https://*) ;; *) echo "Bazaar redirect URI must start with https://"; exit 1 ;; esac
           fi
           test -n "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64"
@@ -96,7 +96,14 @@ jobs:
           set -euo pipefail
           printf '%s' "$BAZAAR_CLIENT_ID" | wrangler secret put BAZAAR_CLIENT_ID --config license-worker/wrangler.toml
           printf '%s' "$BAZAAR_CLIENT_SECRET" | wrangler secret put BAZAAR_CLIENT_SECRET --config license-worker/wrangler.toml
-          if [[ -z "$BAZAAR_REFRESH_TOKEN" ]]; then
+          existing_secrets="$(wrangler secret list --format json --config license-worker/wrangler.toml)"
+          has_worker_refresh="$(printf '%s' "$existing_secrets" | jq -r 'any(.[]; .name == "BAZAAR_REFRESH_TOKEN")')"
+          if [[ -n "$BAZAAR_REFRESH_TOKEN" ]]; then
+            echo "::add-mask::$BAZAAR_REFRESH_TOKEN"
+            printf '%s' "$BAZAAR_REFRESH_TOKEN" | wrangler secret put BAZAAR_REFRESH_TOKEN --config license-worker/wrangler.toml
+          elif [[ "$has_worker_refresh" == "true" ]]; then
+            echo "Keeping the existing Cloudflare Bazaar refresh-token secret."
+          elif [[ -n "$BAZAAR_AUTHORIZATION_CODE" && -n "$BAZAAR_REDIRECT_URI" ]]; then
             echo "::add-mask::$BAZAAR_AUTHORIZATION_CODE"
             token_response="$(curl -fsS -X POST \
               -H "Content-Type: application/x-www-form-urlencoded" \
@@ -107,9 +114,12 @@ jobs:
               --data-urlencode "redirect_uri=$BAZAAR_REDIRECT_URI" \
               "https://pardakht.cafebazaar.ir/devapi/v2/auth/token/")"
             BAZAAR_REFRESH_TOKEN="$(printf '%s' "$token_response" | jq -er '.refresh_token')" || { echo "Cafe Bazaar did not return a refresh token. Check the code and exact redirect URI, then obtain a new code."; exit 1; }
+            echo "::add-mask::$BAZAAR_REFRESH_TOKEN"
+            printf '%s' "$BAZAAR_REFRESH_TOKEN" | wrangler secret put BAZAAR_REFRESH_TOKEN --config license-worker/wrangler.toml
+          else
+            echo "No Bazaar refresh token exists yet. Enter a fresh authorization code and the exact registered redirect URI in the workflow inputs."
+            exit 1
           fi
-          echo "::add-mask::$BAZAAR_REFRESH_TOKEN"
-          printf '%s' "$BAZAAR_REFRESH_TOKEN" | wrangler secret put BAZAAR_REFRESH_TOKEN --config license-worker/wrangler.toml
           printf '%s' "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64" | wrangler secret put LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64 --config license-worker/wrangler.toml
 
       - name: Confirm final Worker deployment
