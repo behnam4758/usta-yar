@@ -2,6 +2,7 @@ name: OstaYar One-Click Payment Setup and Release
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
