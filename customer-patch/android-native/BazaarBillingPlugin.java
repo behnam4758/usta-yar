@@ -2,7 +2,10 @@ package ir.ostayar.release2026;
 
 import android.provider.Settings;
 
+import java.util.List;
+
 import com.getcapacitor.JSObject;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -18,6 +21,7 @@ import ir.cafebazaar.poolakey.Payment;
 import ir.cafebazaar.poolakey.callback.ConnectionCallback;
 import ir.cafebazaar.poolakey.callback.ConsumeCallback;
 import ir.cafebazaar.poolakey.callback.PurchaseCallback;
+import ir.cafebazaar.poolakey.callback.PurchaseQueryCallback;
 import ir.cafebazaar.poolakey.config.PaymentConfiguration;
 import ir.cafebazaar.poolakey.config.SecurityCheck;
 import ir.cafebazaar.poolakey.entity.PurchaseInfo;
@@ -112,6 +116,43 @@ public class BazaarBillingPlugin extends Plugin {
         } catch (Exception error) {
             call.reject("شروع پرداخت ممکن نشد: " + safeMessage(error), "PURCHASE_START_FAILED");
         }
+    }
+
+    @PluginMethod
+    public void getPurchasedProducts(PluginCall call) {
+        withConnection(call, () -> getPayment().getPurchasedProducts(new Function1<PurchaseQueryCallback, Unit>() {
+            @Override
+            public Unit invoke(PurchaseQueryCallback callback) {
+                callback.querySucceed(new Function1<List<PurchaseInfo>, Unit>() {
+                    @Override
+                    public Unit invoke(List<PurchaseInfo> purchases) {
+                        JSArray items = new JSArray();
+                        for (PurchaseInfo info : purchases) {
+                            JSObject item = new JSObject();
+                            item.put("productId", info.getProductId());
+                            item.put("purchaseToken", info.getPurchaseToken());
+                            item.put("developerPayload", info.getPayload());
+                            item.put("packageName", info.getPackageName());
+                            item.put("orderId", info.getOrderId());
+                            item.put("purchaseTime", info.getPurchaseTime());
+                            items.put(item);
+                        }
+                        JSObject result = new JSObject();
+                        result.put("purchases", items);
+                        call.resolve(result);
+                        return Unit.INSTANCE;
+                    }
+                });
+                callback.queryFailed(new Function1<Throwable, Unit>() {
+                    @Override
+                    public Unit invoke(Throwable error) {
+                        call.reject("بازیابی رسیدهای قبلی کافه‌بازار انجام نشد: " + safeMessage(error), "PURCHASE_QUERY_FAILED");
+                        return Unit.INSTANCE;
+                    }
+                });
+                return Unit.INSTANCE;
+            }
+        }));
     }
 
     @PluginMethod
