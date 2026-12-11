@@ -1,0 +1,19 @@
+name: OstaYar One-Click Payment Setup and Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-license-api:
+    uses: ./.github/workflows/deploy-license-api.yml
+    secrets: inherit
+
+  build-customer-release:
+    needs: deploy-license-api
+    uses: ./.github/workflows/ostayar-release.yml
+    with:
+      license_api_url: ${{ needs.deploy-license-api.outputs.license_api_url }}
+    secrets: inherit
