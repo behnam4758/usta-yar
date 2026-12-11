@@ -24,12 +24,32 @@ function renderShell() {
   app.querySelectorAll("[data-page]").forEach(btn => btn.addEventListener("click", () => showPage(btn.dataset.page)));
 }
 
+// The tab lock badge must reflect the same verified license used by page access.
+async function refreshLockBadges() {
+  let unlocked = IS_CREATOR_BUILD;
+  if (!unlocked) {
+    try {
+      unlocked = await hasProAccess();
+    } catch (error) {
+      console.warn("Could not refresh license badges:", error);
+    }
+  }
+
+  const workersLabel = app.querySelector('[data-page="workers"] span');
+  const reportsLabel = app.querySelector('[data-page="reports"] span');
+  if (workersLabel) workersLabel.textContent = unlocked ? "نیروها" : "نیروها 🔒";
+  if (reportsLabel) reportsLabel.textContent = unlocked ? "گزارش‌ها" : "گزارش‌ها 🔒";
+}
+
 async function showPage(page) {
   const content = document.getElementById("page-content");
   if (isPaidPage(page) && !(await hasProAccess())) {
     content.innerHTML = renderLockedPage();
     app.querySelectorAll("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
-    initLockedPage(() => showPage(page));
+    initLockedPage(async () => {
+      await refreshLockBadges();
+      await showPage(page);
+    });
     return;
   }
   content.innerHTML = sections[page]();
@@ -42,10 +62,12 @@ async function showPage(page) {
 }
 
 renderShell();
+refreshLockBadges();
 showPage("dashboard");
 
 window.addEventListener("storage", () => {
   const active = app.querySelector("[data-page].active")?.dataset.page || "dashboard";
+  refreshLockBadges();
   showPage(active);
 });
 
