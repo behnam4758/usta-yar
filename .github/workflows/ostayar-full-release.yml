@@ -2,7 +2,25 @@ name: OstaYar One-Click Payment Setup and Release
 
 on:
   workflow_dispatch:
+    inputs:
+      bazaar_authorization_code:
+        description: "One-time code returned by Cafe Bazaar after approving the Developer API client"
+        required: false
+        type: string
+      bazaar_redirect_uri:
+        description: "The exact HTTPS redirect URI registered for the Bazaar API client"
+        required: false
+        type: string
   workflow_call:
+    inputs:
+      bazaar_authorization_code:
+        description: "One-time Cafe Bazaar OAuth authorization code"
+        required: false
+        type: string
+      bazaar_redirect_uri:
+        description: "Exact registered HTTPS redirect URI"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -10,6 +28,9 @@ permissions:
 jobs:
   deploy-license-api:
     uses: ./.github/workflows/deploy-license-api.yml
+    with:
+      bazaar_authorization_code: ${{ inputs.bazaar_authorization_code }}
+      bazaar_redirect_uri: ${{ inputs.bazaar_redirect_uri }}
     secrets: inherit
 
   build-customer-release:
