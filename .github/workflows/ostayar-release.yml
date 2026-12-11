@@ -156,7 +156,7 @@ jobs:
               raise SystemExit("Could not find defaultConfig { in app/build.gradle")
           default_end = s.find("}", default_match.end())
           block = s[default_match.end():default_end]
-          block, n = re.subn(r'versionCode\s+\d+', 'versionCode 2', block, count=1)
+          block, n = re.subn(r'versionCode\s+\d+', 'versionCode 3', block, count=1)
           if n == 0:
               raise SystemExit("Could not update versionCode")
           s = s[:default_match.end()] + block + s[default_end:]
