@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ostayar-test
+      - lock-review
 
 permissions:
   contents: read
@@ -32,6 +33,13 @@ jobs:
           sed -i '/activePrintJob\.refresh();/d' source/android-native/NativePrintPlugin.java
           ! grep -q 'activePrintJob.refresh()' source/android-native/NativePrintPlugin.java
           cp -R source/. android-build/
+
+      - name: Export extracted source for focused lock review
+        uses: actions/upload-artifact@v4
+        with:
+          name: ostayar-source-lock-review
+          path: source/
+          if-no-files-found: error
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
