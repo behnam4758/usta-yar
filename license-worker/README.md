@@ -10,7 +10,7 @@ This Worker stores one permanent license per Android installation identity and v
 4. Configure these Worker secrets (never put them in Git):
    - `BAZAAR_CLIENT_ID`
    - `BAZAAR_CLIENT_SECRET`
-   - `BAZAAR_REFRESH_TOKEN`
+   - `BAZAAR_REFRESH_TOKEN` (optional when an authorization code is supplied to the one-click workflow)
    - `LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64` (base64-encoded PKCS#8 P-256 private key)
 5. Deploy with `wrangler deploy` (or run **OstaYar One-Click Payment Setup and Release** from GitHub Actions to deploy, health-check, and build the signed Android release in one run).
 
@@ -30,4 +30,4 @@ This product must be consumable because the business rule is one separate purcha
 - `POST /api/license/status` with `{ "deviceId": "..." }`
 - `POST /api/license/activate` with `{ "deviceId": "...", "productId": "...", "purchaseToken": "...", "developerPayload": "ostayar:v1:..." }`
 
-The Worker validates the purchase with Bazaar's `devapi/v2/api/validate/...` endpoint and checks that Bazaar's developer payload binds that payment to the same Android ID. Purchase tokens are unique in D1 and cannot be reused for another device. The release workflow derives the ECDSA public key from the same PKCS#8 private-key secret used by the Worker, preventing a signing/verifier key mismatch. The RSA key issued by Bazaar is not used in this server-verification mode: Poolakey local signature checks are disabled only because each receipt is verified through Bazaar's Developer API before a licence is granted.
+When no `BAZAAR_REFRESH_TOKEN` GitHub secret exists, the one-click workflow accepts a one-time OAuth authorization code plus the exact registered redirect URI, exchanges it at Bazaar's token endpoint, and stores the resulting refresh token only as a Cloudflare Worker secret. The Worker validates the purchase with Bazaar's `devapi/v2/api/validate/...` endpoint and checks that Bazaar's developer payload binds that payment to the same Android ID. Purchase tokens are unique in D1 and cannot be reused for another device. The release workflow derives the ECDSA public key from the same PKCS#8 private-key secret used by the Worker, preventing a signing/verifier key mismatch. The RSA key issued by Bazaar is not used in this server-verification mode: Poolakey local signature checks are disabled only because each receipt is verified through Bazaar's Developer API before a licence is granted.
