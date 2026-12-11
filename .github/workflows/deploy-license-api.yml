@@ -61,6 +61,9 @@ jobs:
       - name: Apply D1 migrations
         run: wrangler d1 migrations apply ostayar-licenses --remote --config license-worker/wrangler.toml
 
+      - name: Deploy license API
+        run: wrangler deploy --config license-worker/wrangler.toml
+
       - name: Configure private Worker secrets
         shell: bash
         run: |
@@ -70,7 +73,7 @@ jobs:
           printf '%s' "$BAZAAR_REFRESH_TOKEN" | wrangler secret put BAZAAR_REFRESH_TOKEN --config license-worker/wrangler.toml
           printf '%s' "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64" | wrangler secret put LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64 --config license-worker/wrangler.toml
 
-      - name: Deploy license API
+      - name: Confirm final Worker deployment
         run: wrangler deploy --config license-worker/wrangler.toml
 
       - name: Resolve and health-check Worker URL
