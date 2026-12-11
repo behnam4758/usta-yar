@@ -106,6 +106,7 @@ jobs:
           }
           EOF
           VITE_OSTAYAR_EDITION=customer VITE_OSTAYAR_LICENSE_API="${VITE_OSTAYAR_LICENSE_API:-}" VITE_OSTAYAR_BAZAAR_SKU="${VITE_OSTAYAR_BAZAAR_SKU:-ostayar_pro_device_lifetime_390}" npx vite build --base ./
+          test -s dist/sw.js
           npx cap add android
           python3 - <<'PY'
           from pathlib import Path
