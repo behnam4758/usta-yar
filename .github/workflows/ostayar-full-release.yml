@@ -2,6 +2,15 @@ name: OstaYar One-Click Payment Setup and Release
 
 on:
   workflow_dispatch:
+    inputs:
+      bazaar_authorization_code:
+        description: "One-time code from Cafe Bazaar Developer API authorization"
+        required: false
+        type: string
+      bazaar_redirect_uri:
+        description: "Exact HTTPS redirect URI registered in Bazaar"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -9,4 +18,7 @@ permissions:
 jobs:
   run-payment-release:
     uses: behnam4758/usta-yar/.github/workflows/ostayar-full-release.yml@auto-payment
+    with:
+      bazaar_authorization_code: ${{ inputs.bazaar_authorization_code }}
+      bazaar_redirect_uri: ${{ inputs.bazaar_redirect_uri }}
     secrets: inherit
