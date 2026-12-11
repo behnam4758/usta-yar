@@ -109,22 +109,22 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-          settings = Path("android/settings.gradle")
-          text = settings.read_text()
+          root_gradle = Path("android/build.gradle")
+          text = root_gradle.read_text()
           if "https://jitpack.io" not in text:
-              pattern = re.compile(r'(dependencyResolutionManagement\s*\{[\s\S]*?\brepositories\s*\{)')
-              text, count = pattern.subn(r'\1\n        maven { url "https://jitpack.io" }', text, count=1)
+              pattern = re.compile(r'(allprojects\\s*\\{\\s*repositories\\s*\\{)')
+              text, count = pattern.subn(r'\\1\\n        maven { url "https://jitpack.io" }', text, count=1)
               if count != 1:
-                  raise SystemExit("Could not add JitPack to dependencyResolutionManagement repositories")
-              settings.write_text(text)
+                  raise SystemExit("Could not add JitPack to allprojects.repositories in android/build.gradle")
+              root_gradle.write_text(text)
           app_gradle = Path("android/app/build.gradle")
           gradle_text = app_gradle.read_text()
           dependency = 'implementation "com.github.cafebazaar.Poolakey:poolakey:2.3.0"'
           if dependency not in gradle_text:
-              match = re.search(r'\bdependencies\s*\{', gradle_text)
+              match = re.search(r'\\bdependencies\\s*\\{', gradle_text)
               if not match:
                   raise SystemExit("Could not find app dependencies block")
-              gradle_text = gradle_text[:match.end()] + "\n    " + dependency + gradle_text[match.end():]
+              gradle_text = gradle_text[:match.end()] + "\\n    " + dependency + gradle_text[match.end():]
               app_gradle.write_text(gradle_text)
           PY
           cp -R android-icons/. android/app/src/main/res/
