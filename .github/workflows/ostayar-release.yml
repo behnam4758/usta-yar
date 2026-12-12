@@ -247,6 +247,31 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
           jarsigner -verify app/build/outputs/bundle/release/app-release.aab
 
+      - name: Generate Cafe Bazaar AAB signature BIN
+        env:
+          OSTAYAR_KEYSTORE_FILE: ${{ runner.temp }}/ostayar-signing/ostayar-release-key.jks
+          OSTAYAR_KEYSTORE_PASSWORD: ${{ secrets.OSTAYAR_KEYSTORE_PASSWORD }}
+          OSTAYAR_KEY_ALIAS: ${{ env.OSTAYAR_KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE="android-build/android/app/build/outputs/bundle/release/app-release.aab"
+          BIN_DIR="android-build/android/app/build/outputs/bundle/release/bazaar-bin"
+          mkdir -p "$BIN_DIR"
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/cafebazaar/bundle-signer/releases/download/v0.1.14/bundlesigner-0.1.14.jar" \
+            -o "$RUNNER_TEMP/bundlesigner-0.1.14.jar"
+          java -jar "$RUNNER_TEMP/bundlesigner-0.1.14.jar" genbin -v \
+            --bundle "$BUNDLE" \
+            --bin "$BIN_DIR" \
+            --v2-signing-enabled true \
+            --v3-signing-enabled false \
+            --ks "$OSTAYAR_KEYSTORE_FILE" \
+            --ks-key-alias "$OSTAYAR_KEY_ALIAS" \
+            --ks-pass "env:OSTAYAR_KEYSTORE_PASSWORD" \
+            --key-pass "env:OSTAYAR_KEYSTORE_PASSWORD"
+          test -s "$BIN_DIR/app-release.bin"
+
       - name: Upload signed release files
         uses: actions/upload-artifact@v4
         with:
@@ -254,4 +279,5 @@ jobs:
           path: |
             android-build/android/app/build/outputs/apk/release/app-release.apk
             android-build/android/app/build/outputs/bundle/release/app-release.aab
+            android-build/android/app/build/outputs/bundle/release/bazaar-bin/app-release.bin
           if-no-files-found: error
