@@ -2,6 +2,11 @@
 name: Build OstaYar Signed Release
 
 on:
+  push:
+    branches:
+      - auto-payment
+    paths:
+      - '.github/workflows/ostayar-release.yml'
   workflow_dispatch:
     inputs:
       license_api_url:
