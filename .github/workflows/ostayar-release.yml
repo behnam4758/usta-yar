@@ -225,7 +225,7 @@ jobs:
           if version_index < 0:
               raise SystemExit("Could not find versionCode in app/build.gradle")
           indent = lines[version_index][:len(lines[version_index]) - len(lines[version_index].lstrip())]
-          lines[version_index] = indent + "versionCode 5"
+          lines[version_index] = indent + "versionCode 6"
 
           build_types_index = next((i for i, line in enumerate(lines) if line.strip() == "buildTypes {"), -1)
           if build_types_index < 0:
@@ -237,7 +237,7 @@ jobs:
           p.write_text("\n".join(lines) + "\n")
           PY
           grep -q 'signingConfig signingConfigs.release' android/app/build.gradle
-          grep -q 'versionCode 5' android/app/build.gradle
+          grep -q 'versionCode 6' android/app/build.gradle
 
       - name: Build signed Release APK and AAB
         env:
