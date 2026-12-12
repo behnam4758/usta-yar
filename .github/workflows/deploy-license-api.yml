@@ -59,9 +59,11 @@ jobs:
           test -n "$OSTAYAR_D1_DATABASE_ID"
           test -n "$BAZAAR_CLIENT_ID"
           test -n "$BAZAAR_CLIENT_SECRET"
-          if [[ -n "$BAZAAR_AUTHORIZATION_CODE" || -n "$BAZAAR_REDIRECT_URI" ]]; then
-            test -n "$BAZAAR_AUTHORIZATION_CODE" || { echo "Bazaar authorization code is missing."; exit 1; }
-            test -n "$BAZAAR_REDIRECT_URI" || { echo "The exact registered HTTPS redirect URI is missing."; exit 1; }
+          # A redirect URI by itself does not mean OAuth should run. When a
+          # refresh-token secret is already stored in Cloudflare, reuse it and
+          # do not require or resubmit the one-time authorization code.
+          if [[ -n "$BAZAAR_AUTHORIZATION_CODE" ]]; then
+            test -n "$BAZAAR_REDIRECT_URI" || { echo "The exact registered HTTPS redirect URI is required when an authorization code is supplied."; exit 1; }
             case "$BAZAAR_REDIRECT_URI" in https://*) ;; *) echo "Bazaar redirect URI must start with https://"; exit 1 ;; esac
           fi
           test -n "$LICENSE_SIGNING_PRIVATE_KEY_PKCS8_B64"
