@@ -61,11 +61,9 @@ async function showPage(page) {
     return;
   }
 
-  content.innerHTML = renderLockedPage();
-  initLockedPage(async () => {
-    await refreshLockBadges();
-    if (sequence === navigationSequence) await showPage(page);
-  });
+  // Do not show a purchase prompt while checking a previously purchased license.
+  // This prevents a misleading paywall flash on activated devices.
+  content.innerHTML = `<section class="page"><div class="panel license-panel"><h3>در حال بررسی مجوز نسخه ویژه…</h3><p class="muted">لطفاً چند لحظه صبر کنید.</p></div></section>`;
 
   if (IS_CREATOR_BUILD) {
     if (sequence === navigationSequence) renderPage(page);
@@ -73,12 +71,26 @@ async function showPage(page) {
   }
   try {
     const unlocked = await hasProAccess();
-    if (unlocked && sequence === navigationSequence) {
+    if (sequence !== navigationSequence) return;
+    if (unlocked) {
       await refreshLockBadges();
-      renderPage(page);
+      if (sequence === navigationSequence) renderPage(page);
+    } else {
+      content.innerHTML = renderLockedPage();
+      initLockedPage(async () => {
+        await refreshLockBadges();
+        if (sequence === navigationSequence) await showPage(page);
+      });
     }
   } catch (error) {
     console.warn("Worker license check failed; lock page remains available:", error);
+    if (sequence === navigationSequence) {
+      content.innerHTML = renderLockedPage();
+      initLockedPage(async () => {
+        await refreshLockBadges();
+        if (sequence === navigationSequence) await showPage(page);
+      });
+    }
   }
 }
 
