@@ -17,7 +17,7 @@ function renderShell() {
       <button data-page="projects"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V7l9-4 9 4v13H3Z"/><path d="M8 20v-6h8v6M8 9h.01M16 9h.01"/></svg><span>پروژه‌ها</span></button>
       <button data-page="finance"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h2m3 0h5m-10 4h10"/></svg><span>حسابداری</span></button>
       <button data-page="workers"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></svg><span>نیروها${IS_CREATOR_BUILD ? "" : " 🔒"}</span></button>
-      <button data-page="reports"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg><span>گزارش‌ها${IS_CREATOR_BUILD ? "" : " 🔒"}</span></button>
+      <button data-page="reports"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg><span>گزارش‌ها</span></button>
     </nav>
     <main id="page-content"></main>
     <footer>اطلاعات این نسخه روی همین دستگاه ذخیره می‌شود.</footer>`;
@@ -28,37 +28,56 @@ function renderShell() {
 async function refreshLockBadges() {
   let unlocked = IS_CREATOR_BUILD;
   if (!unlocked) {
-    try {
-      unlocked = await hasProAccess();
-    } catch (error) {
-      console.warn("Could not refresh license badges:", error);
-    }
+    try { unlocked = await hasProAccess(); }
+    catch (error) { console.warn("Could not refresh worker lock badge:", error); }
   }
-
   const workersLabel = app.querySelector('[data-page="workers"] span');
-  const reportsLabel = app.querySelector('[data-page="reports"] span');
   if (workersLabel) workersLabel.textContent = unlocked ? "نیروها" : "نیروها 🔒";
-  if (reportsLabel) reportsLabel.textContent = unlocked ? "گزارش‌ها" : "گزارش‌ها 🔒";
+  const reportsLabel = app.querySelector('[data-page="reports"] span');
+  if (reportsLabel) reportsLabel.textContent = "گزارش‌ها";
 }
 
-async function showPage(page) {
+let navigationSequence = 0;
+
+function renderPage(page) {
   const content = document.getElementById("page-content");
-  if (isPaidPage(page) && !(await hasProAccess())) {
-    content.innerHTML = renderLockedPage();
-    app.querySelectorAll("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
-    initLockedPage(async () => {
-      await refreshLockBadges();
-      await showPage(page);
-    });
-    return;
-  }
   content.innerHTML = sections[page]();
-  app.querySelectorAll("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
   if (page === "projects") initProjects();
   if (page === "finance") initFinance();
   if (page === "workers") initWorkers();
   if (page === "reports") initReports();
   if (page === "dashboard") { refreshDashboard(); initBackupPanel(); }
+}
+
+async function showPage(page) {
+  const content = document.getElementById("page-content");
+  const sequence = ++navigationSequence;
+  app.querySelectorAll("[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+
+  if (!isPaidPage(page)) {
+    renderPage(page);
+    return;
+  }
+
+  content.innerHTML = renderLockedPage();
+  initLockedPage(async () => {
+    await refreshLockBadges();
+    if (sequence === navigationSequence) await showPage(page);
+  });
+
+  if (IS_CREATOR_BUILD) {
+    if (sequence === navigationSequence) renderPage(page);
+    return;
+  }
+  try {
+    const unlocked = await hasProAccess();
+    if (unlocked && sequence === navigationSequence) {
+      await refreshLockBadges();
+      renderPage(page);
+    }
+  } catch (error) {
+    console.warn("Worker license check failed; lock page remains available:", error);
+  }
 }
 
 renderShell();
