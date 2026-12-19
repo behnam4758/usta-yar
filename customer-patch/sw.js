@@ -1,4 +1,4 @@
-const CACHE_NAME = "ostayar-offline-v7-payment-recovery";
+const CACHE_NAME = "ostayar-offline-v8-lock-badge";
 const APP_SHELL = [
   "./",
   "./index.html",
