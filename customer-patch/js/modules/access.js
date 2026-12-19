@@ -84,16 +84,29 @@ async function verifyLegacyToken(token) {
 }
 
 async function postLicenseApi(path, body) {
-  if (!LICENSE_API) throw new Error("اتصال سامانه خرید هنوز راه‌اندازی نشده است.");
-  const response = await fetch(`${LICENSE_API}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    cache: "no-store",
-    body: JSON.stringify(body),
-  });
+  if (!LICENSE_API) throw new Error("نشانی سامانه فعال‌سازی در این نسخه تنظیم نشده است.");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  let response;
+  try {
+    response = await fetch(`${LICENSE_API}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error("پاسخ سرور فعال‌سازی دیر رسید. رسید خرید در گوشی محفوظ است؛ اینترنت را بررسی و «بازیابی خرید قبلی» را بزنید.");
+    }
+    throw new Error("ارتباط با سرور فعال‌سازی برقرار نشد (Failed to fetch). پرداخت شما دوباره انجام نمی‌شود؛ رسید خرید در گوشی نگه داشته شده است. اینترنت را بررسی و «بازیابی خرید قبلی» را بزنید.");
+  } finally {
+    clearTimeout(timeout);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.ok === false) {
-    throw new Error(data.error || "ارتباط با سامانه فعال‌سازی ناموفق بود.");
+    throw new Error(data.error || `سرور فعال‌سازی پاسخ خطا داد (HTTP ${response.status}). رسید خرید محفوظ است؛ بعداً بازیابی را تکرار کنید.`);
   }
   return data;
 }
@@ -174,6 +187,26 @@ async function restoreOnlineLicense(deviceId) {
   return false;
 }
 
+async function recoverSavedPendingPurchase(deviceId) {
+  let pending = null;
+  try { pending = JSON.parse(localStorage.getItem(PENDING_PURCHASE_KEY) || "null"); } catch { pending = null; }
+  if (!pending?.purchaseToken || pending.deviceId !== deviceId || pending.productId !== PRODUCT_ID) return false;
+  const native = getNativeBilling();
+  if (!native?.consumePurchase) return false;
+  await completePendingPurchase(native, deviceId, pending);
+  return true;
+}
+
+export async function restoreProPurchase() {
+  if (IS_CREATOR_BUILD) return true;
+  const deviceId = await getDeviceId();
+  if (await restoreOnlineLicense(deviceId)) return true;
+  if (!LICENSE_API) throw new Error("نشانی سرور فعال‌سازی تنظیم نشده است.");
+  if (await recoverSavedPendingPurchase(deviceId)) return true;
+  if (await recoverUnconsumedPurchase(deviceId)) return true;
+  throw new Error("رسید خرید قبلی روی این دستگاه پیدا نشد. بازیابی باید روی همان گوشی انجام شود که پرداخت با آن انجام شده است.");
+}
+
 export async function hasProAccess() {
   if (IS_CREATOR_BUILD) return true;
   const token = localStorage.getItem(LICENSE_KEY);
@@ -181,16 +214,15 @@ export async function hasProAccess() {
     await retryPendingConsumption();
     return true;
   }
-  if (token && await verifyLegacyToken(token)) {
-    return true;
-  }
+  if (token && await verifyLegacyToken(token)) return true;
   const deviceId = await getDeviceId();
   if (await restoreOnlineLicense(deviceId)) return true;
   if (!LICENSE_API) return false;
   try {
+    if (await recoverSavedPendingPurchase(deviceId)) return true;
     return await recoverUnconsumedPurchase(deviceId);
   } catch (error) {
-    console.info("Unconsumed purchase recovery did not complete:", error.message);
+    console.info("Purchase recovery did not complete; pending receipt was retained:", error.message);
     return false;
   }
 }
@@ -204,7 +236,7 @@ export async function activateProLicense(code) {
 }
 
 export function isPaidPage(page) {
-  return page === "workers" || page === "reports";
+  return page === "workers";
 }
 
 export function renderLockedPage() {
@@ -212,11 +244,11 @@ export function renderLockedPage() {
   return `<section class="page">
     <h2>فعال‌سازی نسخه ویژه</h2>
     <section class="panel license-panel">
-      <h3>مدیریت کامل نیروها و گزارش‌ها</h3>
-      <p>با خرید نسخه ویژه، مدیریت نیروها، حضور و غیاب، پرداخت و مساعده، تنظیمات دستمزد، گزارش‌ها و PDF برای همیشه روی همین دستگاه فعال می‌شوند.</p>
+      <h3>مدیریت کامل نیروها</h3>
+      <p>با خرید نسخه ویژه، ثبت نیروها، حضور و غیاب، پرداخت و مساعده و تنظیمات دستمزد برای همیشه روی همین دستگاه فعال می‌شوند.</p>
       <div class="license-price"><strong>۳۹۰٬۰۰۰ تومان</strong><span>پرداخت یک‌باره · مجوز دائمی برای یک دستگاه</span></div>
-      <div class="form-actions"><button class="primary" id="buy-pro" type="button" ${unavailable ? "disabled" : ""}>خرید و فعال‌سازی با کافه‌بازار</button></div>
-      <p id="license-message" class="muted" aria-live="polite">${unavailable ? "سامانه پرداخت هنوز به برنامه متصل نشده است." : "پس از تأیید پرداخت، قفل‌ها به‌صورت خودکار باز می‌شوند."}</p>
+      <div class="form-actions"><button class="primary" id="restore-pro" type="button" ${unavailable ? "disabled" : ""}>بازیابی خرید قبلی</button><button id="buy-pro" type="button" ${unavailable ? "disabled" : ""}>خرید نسخه ویژه</button></div>
+      <p id="license-message" class="muted" aria-live="polite">${unavailable ? "سامانه پرداخت هنوز به برنامه متصل نشده است." : "اگر قبلاً پرداخت کرده‌اید، ابتدا «بازیابی خرید قبلی» را بزنید؛ نیازی به پرداخت دوباره نیست."}</p>
       <p class="muted license-footnote">برای خرید، نسخه اندروید اوستا یار و برنامه کافه‌بازار باید روی گوشی نصب و به‌روز باشند.</p>
     </section>
   </section>`;
@@ -282,20 +314,29 @@ export async function buyAndActivatePro() {
 }
 
 export function initLockedPage(onActivated) {
-  const button = document.getElementById("buy-pro");
+  const buyButton = document.getElementById("buy-pro");
+  const restoreButton = document.getElementById("restore-pro");
   const message = document.getElementById("license-message");
-  button?.addEventListener("click", async () => {
+  const run = async (button, action, loadingText) => {
+    if (!button || !message) return;
     button.disabled = true;
-    message.textContent = "در حال اتصال به کافه‌بازار…";
+    if (buyButton) buyButton.disabled = true;
+    if (restoreButton) restoreButton.disabled = true;
+    message.textContent = loadingText;
     try {
-      await buyAndActivatePro();
-      message.textContent = "پرداخت و فعال‌سازی موفق بود. بخش‌های ویژه باز شدند.";
+      await action();
+      message.textContent = "فعال‌سازی موفق بود. بخش نیروها باز می‌شود.";
       await onActivated?.();
     } catch (error) {
-      console.error("OstaYar purchase failed:", error);
-      message.textContent = error?.message || "خرید یا فعال‌سازی کامل نشد. دوباره تلاش کنید.";
+      console.error("OstaYar license action failed:", error);
+      message.textContent = error?.message || "فعال‌سازی کامل نشد. رسید خرید محفوظ است؛ دوباره بازیابی کنید.";
     } finally {
-      button.disabled = false;
+      if (buyButton) buyButton.disabled = false;
+      if (restoreButton) restoreButton.disabled = false;
     }
-  });
+  };
+  restoreButton?.addEventListener("click", () =>
+    run(restoreButton, restoreProPurchase, "در حال بازیابی رسید خرید قبلی از کافه‌بازار و سرور…"));
+  buyButton?.addEventListener("click", () =>
+    run(buyButton, buyAndActivatePro, "در حال اتصال به کافه‌بازار…"));
 }
