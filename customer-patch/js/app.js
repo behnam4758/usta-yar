@@ -16,7 +16,7 @@ function renderShell() {
       <button data-page="dashboard" class="active"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg><span>داشبورد</span></button>
       <button data-page="projects"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V7l9-4 9 4v13H3Z"/><path d="M8 20v-6h8v6M8 9h.01M16 9h.01"/></svg><span>پروژه‌ها</span></button>
       <button data-page="finance"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h2m3 0h5m-10 4h10"/></svg><span>حسابداری</span></button>
-      <button data-page="workers"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></svg><span>نیروها${IS_CREATOR_BUILD ? "" : " 🔒"}</span></button>
+      <button data-page="workers"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></svg><span>نیروها</span></button>
       <button data-page="reports"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg><span>گزارش‌ها</span></button>
     </nav>
     <main id="page-content"></main>
@@ -24,7 +24,8 @@ function renderShell() {
   app.querySelectorAll("[data-page]").forEach(btn => btn.addEventListener("click", () => showPage(btn.dataset.page)));
 }
 
-// The tab lock badge must reflect the same verified license used by page access.
+// Show the lock badge only after the signed license check completes.
+// This avoids a one-second false lock flash for already activated devices.
 async function refreshLockBadges() {
   let unlocked = IS_CREATOR_BUILD;
   if (!unlocked) {
