@@ -25,6 +25,7 @@ function renderShell() {
 }
 
 // Show the lock badge only after the signed license check completes.
+// Cache version is bumped alongside this startup rendering change.
 // This avoids a one-second false lock flash for already activated devices.
 async function refreshLockBadges() {
   let unlocked = IS_CREATOR_BUILD;
