@@ -1,4 +1,4 @@
-const CACHE_NAME = "ostayar-offline-v6-automatic-payment";
+const CACHE_NAME = "ostayar-offline-v7-payment-recovery";
 const APP_SHELL = [
   "./",
   "./index.html",
